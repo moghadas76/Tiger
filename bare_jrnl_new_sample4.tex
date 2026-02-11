@@ -1,0 +1,311 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{array}
+\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{verbatim}
+\usepackage{graphicx}
+\usepackage{cite}
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+% updated with editorial comments 8/9/2021
+
+\begin{document}
+
+\title{A Sample Article Using IEEEtran.cls\\ for IEEE Journals and Transactions}
+
+\author{IEEE Publication Technology,~\IEEEmembership{Staff,~IEEE,}
+        % <-this % stops a space
+\thanks{This paper was produced by the IEEE Publication Technology Group. They are in Piscataway, NJ.}% <-this % stops a space
+\thanks{Manuscript received April 19, 2021; revised August 16, 2021.}}
+
+% The paper headers
+\markboth{Journal of \LaTeX\ Class Files,~Vol.~14, No.~8, August~2021}%
+{Shell \MakeLowercase{\textit{et al.}}: A Sample Article Using IEEEtran.cls for IEEE Journals}
+
+% \IEEEpubid{0000--0000/00\$00.00~\copyright~2021 IEEE}
+% Remember, if you use this you must call \IEEEpubidadjcol in the second
+% column for its text to clear the IEEEpubid mark.
+
+\maketitle
+
+\section{Introduction}
+Accurate probabilistic forecasting for spatio-temporal systems requires not only predicting the conditional mean but also characterizing uncertainty and dependence across space and time. In many real-world settings (e.g., traffic networks, sensor grids, climate fields), the spatial dependency structure is \emph{dynamic}: the strength and even the existence of interactions between nodes can change over time. Classical deep probabilistic forecasters typically assume conditionally independent observation noise across nodes and across time, which can lead to miscalibration and suboptimal learning when residuals exhibit strong contemporaneous (lag-zero) covariance and serial cross-correlation.
+
+A practical and expressive approach in multivariate (non-spatial) forecasting is to use a low-rank-plus-diagonal (LRD) covariance parameterization for contemporaneous errors and to capture temporal cross-covariance by correlating a low-dimensional latent error process within a finite horizon. This provides tractable likelihood evaluation via matrix identities while enriching the residual structure.
+
+In this work we extend this principle to spatio-temporal time series on \emph{dynamic graphs}. Our key idea is to (i) model contemporaneous covariance using a dynamic-graph-aware LRD parameterization, where the low-rank subspace adapts to a time-varying covariance graph; and (ii) capture spatio-temporal cross-covariance via a \emph{grouped} set of independent latent spatio-temporal processes, each endowed with its own dynamic temporal correlation within a training horizon. The resulting model yields an interpretable block covariance over space-time windows and retains computational tractability through a generalized Woodbury/determinant-lemma computation in the latent space.
+
+\section{Related Works}
+\subsection{Low-rank-plus-diagonal covariance models}
+Low-rank-plus-diagonal covariance parameterizations are widely used to model high-dimensional covariance structures efficiently. They provide a stable compromise between expressivity (capturing dominant modes of dependence through a low-rank factor) and robustness (capturing idiosyncratic noise through a diagonal term). In deep probabilistic forecasting, LRD structures are commonly generated as outputs of neural networks and used within Gaussian likelihoods for scalable training and inference.
+
+\subsection{Correlated errors in probabilistic forecasting}
+Recent work in multivariate probabilistic forecasting has highlighted the limitations of one-step-ahead independent likelihood training, which ignores serial correlations in forecast errors. A tractable remedy is to introduce a latent low-dimensional error process and correlate it within a finite horizon using a dynamic correlation matrix (e.g., kernel-mixture parameterizations). This constructs a block covariance over a temporal window while maintaining efficient likelihood computation using the Sherman--Morrison--Woodbury identity and the matrix determinant lemma.
+
+\subsection{Spatio-temporal models on dynamic graphs}
+Spatio-temporal graph neural networks (STGNNs) and attention-based architectures model time-varying spatial interactions by allowing adjacency or edge weights to evolve over time. Separately, covariance-graph approaches estimate time-varying covariance matrices and use them as weighted graphs to propagate information. However, most deep spatio-temporal models focus on improving mean prediction and treat residual dependencies crudely, often with diagonal noise assumptions.
+
+\subsection{Sections and Subsections}
+The above threads suggest a gap: a unified probabilistic framework that (i) respects dynamic graph structure in contemporaneous covariance, (ii) models spatio-temporal error cross-covariance in a principled way, and (iii) remains computationally scalable.
+
+\section{Methodology}
+\subsection{Problem setup}
+Let $\{y_t\}_{t=1}^T$ be a spatio-temporal time series on $N$ nodes, where $y_t \in \mathbb{R}^N$. Let $\mathcal{G}_t=(\mathcal{V},\mathcal{E}_t)$ denote a dynamic graph capturing time-varying spatial relationships. A base spatio-temporal forecaster produces a predictive mean $\mu_t = f_\theta(\cdot)$, and we define residuals
+\begin{equation}
+\eta_t := y_t - \mu_t.
+\end{equation}
+Our goal is to model the joint distribution of residuals over a finite horizon $D$ and thereby capture (i) contemporaneous covariance across nodes, and (ii) spatio-temporal cross-covariance across both nodes and time lags.
+
+\subsection{DG-LoGraP: grouped latent spatio-temporal residual model}
+We propose \textbf{DG-LoGraP} (Dynamic-Graph Low-Rank-plus-Diagonal with Grouped Latent Spatio-Temporal Processes), defined by
+\begin{equation}
+\eta_t \;=\; \sum_{g=1}^{G} L^{(g)}_t r^{(g)}_t \;+\; \epsilon_t,
+\qquad
+\epsilon_t \sim \mathcal{N}\!\left(0,\mathrm{diag}(d_t)\right).
+\label{eq:decomp}
+\end{equation}
+Here $L^{(g)}_t \in \mathbb{R}^{N \times R_g}$ is the loading matrix for group $g$ with rank $R_g$, $r^{(g)}_t \in \mathbb{R}^{R_g}$ is a latent factor, and $d_t \in \mathbb{R}^N_{+}$ is a heteroskedastic diagonal variance. Groups are assumed independent:
+\begin{equation}
+r^{(g)}_{\cdot} \perp r^{(g')}_{\cdot}\quad (g\neq g'),\qquad
+\epsilon_{\cdot} \perp r^{(g)}_{\cdot}.
+\end{equation}
+
+\paragraph{Contemporaneous covariance (low-rank-plus-diagonal).}
+At a fixed time $t$, Eq.~\eqref{eq:decomp} implies the lag-zero covariance
+\begin{equation}
+\Sigma^{(0)}_t := \mathrm{Cov}(\eta_t)
+= \sum_{g=1}^{G} L^{(g)}_t L^{(g)\top}_t \;+\; \mathrm{diag}(d_t),
+\label{eq:lag0}
+\end{equation}
+which is explicitly low-rank-plus-diagonal and hence scalable.
+
+\subsection{Dynamic-graph-aware parameterization of $L^{(g)}_t$}
+To inject dynamic graph structure into contemporaneous covariance, we construct a time-varying \emph{covariance graph} (or any symmetric affinity) $\widehat{C}_t \in \mathbb{R}^{N\times N}$ derived from data and/or the model state (e.g., an exponential moving average of residual outer products, or an attention-induced symmetric affinity). Let its eigendecomposition be
+\begin{equation}
+\widehat{C}_t = \widehat{V}_t \widehat{\Lambda}_t \widehat{V}_t^\top.
+\end{equation}
+We define a group-specific low-rank spatial basis using leading eigenvectors:
+\begin{equation}
+U^{(g)}_t := \widehat{V}_t[:,1\!:\!R_g],
+\end{equation}
+and parameterize
+\begin{equation}
+L^{(g)}_t := U^{(g)}_t S^{(g)}_t,
+\end{equation}
+where $S^{(g)}_t \in \mathbb{R}^{R_g \times R_g}$ is a learnable scaling (e.g., diagonal positive or Cholesky factor) output by a small network on the hidden state. This makes the low-rank covariance subspace adapt to the dynamic graph, while $S^{(g)}_t$ controls group magnitudes and anisotropy inside the subspace.
+
+\subsection{Spatio-temporal cross-covariance via grouped latent processes}
+We capture serial correlation within a finite horizon $D$ by stacking residuals:
+\begin{equation}
+\eta^{\mathrm{bat}}_t := \mathrm{vec}(\eta_{t-D+1:t}) \in \mathbb{R}^{DN}.
+\end{equation}
+For each group $g$, define stacked latents
+\begin{equation}
+r^{(g),\mathrm{bat}}_t := \mathrm{vec}(r^{(g)}_{t-D+1:t}) \in \mathbb{R}^{DR_g},
+\end{equation}
+and impose a Kronecker temporal correlation:
+\begin{equation}
+r^{(g),\mathrm{bat}}_t \sim \mathcal{N}\!\left(0,\, C^{(g)}_t \otimes I_{R_g}\right),
+\label{eq:kron}
+\end{equation}
+where $C^{(g)}_t \in \mathbb{R}^{D\times D}$ is a \emph{dynamic} correlation matrix.
+
+\paragraph{Dynamic kernel-mixture for $C^{(g)}_t$.}
+We parameterize $C^{(g)}_t$ as a convex mixture of $M$ base kernel matrices:
+\begin{equation}
+C^{(g)}_t = \sum_{m=1}^{M} w^{(g)}_{m,t} K_m,
+\qquad
+w^{(g)}_{m,t}\ge 0,\;\;\sum_{m=1}^{M} w^{(g)}_{m,t}=1,
+\label{eq:kernelmix}
+\end{equation}
+where each $K_m$ is a fixed $D\times D$ PSD kernel matrix (e.g., squared-exponential with lengthscale $\ell_m$, plus an identity component). The weights $w^{(g)}_{m,t}$ are produced by a softmax network applied to the base model hidden state at time $t$, enabling nonstationary temporal correlation.
+
+\paragraph{Implied spatio-temporal cross-covariance.}
+For any $i\neq j$ in $\{0,\dots,D-1\}$, the model yields
+\begin{equation}
+\mathrm{Cov}(\eta_{t-i},\eta_{t-j})
+=\sum_{g=1}^{G} C^{(g)}_t[i,j]\; L^{(g)}_{t-i} L^{(g)\top}_{t-j},
+\label{eq:crosscov}
+\end{equation}
+explicitly coupling spatial low-rank structure with temporal correlation.
+
+\subsection{Batch covariance and likelihood}
+Define the block-diagonal loading operator
+\begin{equation}
+L^{(g),\mathrm{bat}}_t := \mathrm{blkdiag}\!\left(L^{(g)}_{t-D+1},\dots,L^{(g)}_{t}\right)\in\mathbb{R}^{DN\times DR_g},
+\end{equation}
+and stack diagonal variances $d^{\mathrm{bat}}_t := \mathrm{vec}(d_{t-D+1:t})\in\mathbb{R}^{DN}_{+}$. Marginalizing latents gives
+\begin{equation}
+\eta^{\mathrm{bat}}_t \sim \mathcal{N}(0,\Sigma^{\mathrm{bat}}_t),
+\end{equation}
+with
+\begin{equation}
+\Sigma^{\mathrm{bat}}_t
+=
+\sum_{g=1}^{G}
+L^{(g),\mathrm{bat}}_t (C^{(g)}_t\otimes I_{R_g}) L^{(g),\mathrm{bat}\top}_t
+\;+\;
+\mathrm{diag}(d^{\mathrm{bat}}_t).
+\label{eq:sigmabat}
+\end{equation}
+The negative log-likelihood over the training horizon is
+\begin{equation}
+\mathcal{L}(\theta) = \sum_{t=D}^{T} \frac{1}{2}\left[
+\log\det(\Sigma^{\mathrm{bat}}_t) + \eta^{\mathrm{bat}\top}_t \Sigma^{\mathrm{bat}-1}_t \eta^{\mathrm{bat}}_t
+\right] + \mathrm{const}.
+\end{equation}
+
+\subsection{Efficient computation via Woodbury and determinant lemma}
+A naive evaluation of $\log\det(\Sigma^{\mathrm{bat}}_t)$ and $\Sigma^{\mathrm{bat}-1}_t$ scales cubically in $DN$. We exploit the structure in Eq.~\eqref{eq:sigmabat}. Let
+\begin{align}
+E_t &:= \mathrm{diag}(d^{\mathrm{bat}}_t), \\
+A_t &:= \left[L^{(1),\mathrm{bat}}_t \;\; \cdots \;\; L^{(G),\mathrm{bat}}_t\right], \\
+C_t &:= \mathrm{blkdiag}\!\left(C^{(1)}_t\!\otimes\! I_{R_1},\dots,C^{(G)}_t\!\otimes\! I_{R_G}\right).
+\end{align}
+Then $\Sigma^{\mathrm{bat}}_t = E_t + A_t C_t A_t^\top$, and we apply
+\begin{align}
+(E_t + A_t C_t A_t^\top)^{-1}
+&=
+E_t^{-1} - E_t^{-1} A_t (C_t^{-1} + A_t^\top E_t^{-1} A_t)^{-1} A_t^\top E_t^{-1},\\
+\det(E_t + A_t C_t A_t^\top)
+&=
+\det(C_t^{-1} + A_t^\top E_t^{-1} A_t)\,\det(C_t)\,\det(E_t).
+\end{align}
+The expensive inverse/determinant is reduced to a matrix of size $\sum_g D R_g$, which is practical for small ranks.
+
+\section{Experiments}
+\subsection{Sub1: Synthetic validation with known spatio-temporal covariance}
+\paragraph{Goal.}
+Verify that DG-LoGraP recovers (i) dynamic lag-zero covariance and (ii) cross-lag cross-node covariance under controlled ground truth.
+
+\paragraph{Data generation.}
+Generate a time-varying symmetric affinity $\widehat{C}_t$ with controlled spectral properties (eigenvalues/eigenvectors drifting over time). Construct residuals using the proposed generative process with $G$ groups:
+\begin{itemize}
+\item Choose group ranks $\{R_g\}$ and spatial bases $U^{(g)}_t$ from the top eigenspaces of $\widehat{C}_t$.
+\item Sample $r^{(g),\mathrm{bat}}_t \sim \mathcal{N}(0,C^{(g)}_t\otimes I_{R_g})$ with distinct kernels per group (short/long/periodic).
+\item Set $\eta_t = \sum_g L^{(g)}_t r^{(g)}_t + \epsilon_t$ with heteroskedastic diagonal noise.
+\item Produce observations $y_t = \mu_t + \eta_t$, with $\mu_t$ from a simple known dynamical system or a fixed forecaster.
+\end{itemize}
+
+\paragraph{Metrics.}
+\begin{itemize}
+\item Lag-zero covariance error: $\|\Sigma^{(0)}_t - \widehat{\Sigma}^{(0)}_t\|_F$ over $t$.
+\item Cross-lag block error: $\|\mathrm{Cov}(\eta_{t-i},\eta_{t-j}) - \widehat{\mathrm{Cov}}(\eta_{t-i},\eta_{t-j})\|_F$ for $i\neq j$.
+\item Probabilistic quality: multivariate NLL, energy score / variogram score, and marginal calibration (coverage).
+\end{itemize}
+
+\paragraph{Ablations.}
+\begin{enumerate}
+\item Diagonal-only noise (no low-rank): $L^{(g)}_t\equiv 0$.
+\item Static spatial basis (no dynamic graph): $U^{(g)}_t \equiv U^{(g)}$.
+\item Single group ($G=1$) vs multiple groups.
+\item Shared $C_t$ across groups vs group-specific $C^{(g)}_t$.
+\end{enumerate}
+
+\subsection{Sub1: Real-world dynamic-graph forecasting benchmarks}
+\paragraph{Datasets.}
+Evaluate on spatio-temporal datasets where connectivity evolves or can be induced dynamically (e.g., traffic sensor networks with time-varying affinities, mobile sensor systems, climate grids with flow-dependent correlations). Construct $\widehat{C}_t$ from rolling residual covariances or a learned symmetric attention affinity.
+
+\paragraph{Baselines.}
+\begin{itemize}
+\item Base forecaster with diagonal Gaussian likelihood.
+\item Base forecaster with LRD contemporaneous covariance but no temporal correlation.
+\item Correlated-error model with a single latent block and no dynamic-graph basis.
+\item Kronecker-separable covariance baselines (space $\otimes$ time) with fixed spatial factor.
+\end{itemize}
+
+\paragraph{Evaluation.}
+\begin{itemize}
+\item Forecast accuracy: RMSE/MAE (optional, if mean differs), CRPS.
+\item Multivariate dependence: energy score, variogram score, multivariate NLL.
+\item Residual diagnostics: empirical lag-covariance and cross-node cross-lag covariance compared to model-implied blocks.
+\end{itemize}
+
+\subsection{Sub1: Efficiency and scalability}
+\paragraph{Goal.}
+Demonstrate that the structured likelihood computation scales with $\sum_g D R_g$ rather than $DN$.
+
+\paragraph{Protocol.}
+Measure wall-clock time and peak memory for:
+\begin{itemize}
+\item Naive full $DN\times DN$ covariance (where feasible).
+\item DG-LoGraP with Woodbury/determinant lemma.
+\end{itemize}
+Sweep $N$, $D$, and $\{R_g\}$, and report scaling trends.
+
+\subsection{Sub1: Robustness to covariance-graph estimation noise}
+\paragraph{Goal.}
+Test sensitivity to imperfect $\widehat{C}_t$.
+
+\paragraph{Protocol.}
+Corrupt $\widehat{C}_t$ with controlled noise or lagged updates (stale graphs), and evaluate degradation in NLL and calibration. Compare to variants that do not use the dynamic-graph basis to isolate the effect.
+
+
+\section{Conclusion}
+....
+
+
+\section*{Acknowledgments}
+.....
+
+{\appendix[Appps]
+.....
+
+
+
+%{\appendices
+%\section*{Proof of the First Zonklar Equation}
+%Appendix one text goes here.
+% You can choose not to have a title for an appendix if you want by leaving the argument blank
+%\section*{Proof of the Second Zonklar Equation}
+%Appendix two text goes here.}
+
+
+
+\section{App1}
+
+ 
+ % argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+%
+\section{Simple References}
+
+
+\begin{thebibliography}{1}
+\bibliographystyle{IEEEtran}
+
+\bibitem{ref1}
+{\it{Mathematics Into Type}}. American Mathematical Society. [Online]. Available: https://www.ams.org/arc/styleguide/mit-2.pdf
+
+
+\end{thebibliography}
+
+
+\newpage
+
+\section{Biography Section}
+...
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{fig1}}]{Michael Shell}
+Use $\backslash${\tt{begin\{IEEEbiography\}}} and then for the 1st argument use $\backslash${\tt{includegraphics}} to declare and link the author photo.
+Use the author name as the 3rd argument followed by the biography text.
+\end{IEEEbiography}
+
+\vspace{11pt}
+
+
+\begin{IEEEbiographynophoto}{John Doe}
+Use $\backslash${\tt{begin\{IEEEbiographynophoto\}}} and the author name as the argument followed by the biography text.
+\end{IEEEbiographynophoto}
+
+
+
+
+\vfill
+
+\end{document}
+
+
