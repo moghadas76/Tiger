@@ -10,17 +10,79 @@
 \usepackage{verbatim}
 \usepackage{graphicx}
 \usepackage{cite}
+\usepackage{multirow}
+\usepackage{adjustbox}
+\usepackage{color}
+\usepackage{makecell}
+% \usepackage{threeparttable}
+% \usepackage{booktabs}
+\usepackage{subfigure}
+\usepackage[subfigure]{tocloft}
+\usepackage{booktabs}
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\usepackage{balance}
+\usepackage{orcidlink}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{pifont}
+\newcommand{\thsup}{\textsuperscript{th}}
+\newenvironment{tablenotes}{\par\small\raggedright}{}
 \hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
 % updated with editorial comments 8/9/2021
 
 \begin{document}
 
-\title{A Sample Article Using IEEEtran.cls\\ for IEEE Journals and Transactions}
+\title{TEGER: TEmporal Graph Error Correction method for multivariate timeseries forecasting}
 
-\author{IEEE Publication Technology,~\IEEEmembership{Staff,~IEEE,}
-        % <-this % stops a space
-\thanks{This paper was produced by the IEEE Publication Technology Group. They are in Piscataway, NJ.}% <-this % stops a space
-\thanks{Manuscript received April 19, 2021; revised August 16, 2021.}}
+% \author{IEEE Publication Technology,~\IEEEmembership{Staff,~IEEE,}
+%         % <-this % stops a space
+% \thanks{This paper was produced by the IEEE Publication Technology Group. They are in Piscataway, NJ.}% <-this % stops a space
+% \thanks{Manuscript received April 19, 2021; revised August 16, 2021.}}
+
+\author{
+    Seyed Mohamad Moghadas\orcidlink{0009-0006-0950-9315}, %\href{https://orcid.org/0000-0002-1825-0097}{\textcolor{orcidlogocol}{\aiOrcid}},
+    % \IEEEauthorblockA{\textit{Department of Electronics and Informatics} \\
+    % \textit{Vrije Universiteit Brussel}\\
+    % Brussels, Belgium \\
+    % seyed.mohamad.moghadas@vub.be}
+    % \and
+    % Yangxintong Lyu\IEEEauthorrefmark{*}\orcidlink{0000-0002-2501-9010},
+    % \IEEEauthorblockA{\textit{Department of Electronics and Informatics} \\
+    % \textit{Vrije Universiteit Brussel}\\
+    % Brussels, Belgium \\
+    % Yangxintong.Lyu@vub.be}
+    % \and
+    Bruno Cornelis\orcidlink{0000-0002-0688-8173},
+    % \IEEEauthorblockA{\textit{Data Science Department} \\
+    % \textit{Macq}\\
+    % Brussels, Belgium \\
+    % Bruno.Cornelis@vub.be}
+    \\ % <------------- \and with a line-break
+    \and
+    Alexandre Alahi~\IEEEmembership{Member,~IEEE}\orcidlink{0000-0002-5004-1498},
+    % \IEEEauthorblockA{\textit{School of Architecture, Civil and Environmental Engineering} \\
+    % \textit{EPFL}\\
+    % Lausanne, Switzerland \\
+    % alexandre.alahi@epfl.ch}
+    \and
+    Adrian Munteanu~\IEEEmembership{Member,~IEEE}\orcidlink{0000-0001-7290-0428}
+    % \IEEEauthorblockA{\textit{Department of Electronics and Informatics} \\
+    % \textit{Vrije Universiteit Brussel}\\
+    % Brussels, Belgium \\
+    % Adrian.Munteanu@vub.be}
+
+
+    
+
+
+% \thanks{\IEEEauthorrefmark{*} Corresponding author}
+\thanks{Seyed Mohamad Moghadas, Yangxintong Lyu, Bruno Cornelis, Adrian Munteanu are with the Department of Electronics and Informatics, Vrije Universiteit Brussel, Pleinlaan 2, B-1050 Brussels, Belgium.}
+\thanks{Seyed Mohamad Moghadas, Yangxintong Lyu, Adrian Munteanu are with the IMEC, Kapeldreef 75, B-3001 Leuven, Belgium.}
+\thanks{Bruno Cornelis is with Macq, Rue de l'Aéronef 2, 1140, Brussels, Belgium.}
+\thanks{Alexandre Alahi is with the VITA Laboratory, EPFL, 1015 Lausanne, Switzerland.}
+}
 
 % The paper headers
 \markboth{Journal of \LaTeX\ Class Files,~Vol.~14, No.~8, August~2021}%
@@ -288,18 +350,64 @@ Corrupt $\widehat{C}_t$ with controlled noise or lagged updates (stale graphs), 
 \newpage
 
 \section{Biography Section}
-...
-\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{fig1}}]{Michael Shell}
-Use $\backslash${\tt{begin\{IEEEbiography\}}} and then for the 1st argument use $\backslash${\tt{includegraphics}} to declare and link the author photo.
-Use the author name as the 3rd argument followed by the biography text.
+% ...
+% \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{fig1}}]{Michael Shell}
+% Use $\backslash${\tt{begin\{IEEEbiography\}}} and then for the 1st argument use $\backslash${\tt{includegraphics}} to declare and link the author photo.
+% Use the author name as the 3rd argument followed by the biography text.
+% \end{IEEEbiography}
+
+% \vspace{11pt}
+
+
+% \begin{IEEEbiographynophoto}{John Doe}
+% Use $\backslash${\tt{begin\{IEEEbiographynophoto\}}} and the author name as the argument followed by the biography text.
+% \end{IEEEbiographynophoto}
+
+
+\begin{IEEEbiography}
+[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{figs/authors/thumbnail_mmoghada_portrait(3).jpg}}]{Seyed Mohamad Moghadas}
+received the M.S. degree of
+Computer Science from Amirkabir University of Technology Tehran, Iran, in 2023. He was a Software Engineer at Mahsan Company. He is currently PhD student in the Department of
+Electronics and Informatics, (VUB), and IMEC,
+Brussels, Belgium. He investigated the use of various graph neural networks in the transportation domain. His research interests
+include spatio-temporal data analysis and sparse representations in time-series analysis.
 \end{IEEEbiography}
 
-\vspace{11pt}
+\begin{IEEEbiography}
+[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{figs/authors/bcorneli_portrait.JPG}}]{Bruno Cornelis}
+received the M.S. degree of
+Industrial Engineer in electronics from Erasmushogeschool Brussel, Belgium, in 2005, the
+M.S. degree in electrical engineering and the Ph.D.
+degree in applied sciences and engineering from
+Vrije Universiteit Brussel (VUB), Belgium, in 2007
+and 2014, respectively. He was a Visiting Assistant
+Professor with the Mathematics Department, Duke
+University. He is currently professor with the Department of
+Electronics and Informatics, (VUB), and iMinds,
+Ghent, Belgium. He investigated the use of various image processing tools in support of art scholarship. His research interests include statistical data analysis and sparse representations in image processing.
+\end{IEEEbiography}
 
 
-\begin{IEEEbiographynophoto}{John Doe}
-Use $\backslash${\tt{begin\{IEEEbiographynophoto\}}} and the author name as the argument followed by the biography text.
-\end{IEEEbiographynophoto}
+\begin{IEEEbiography}
+[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{figs/authors/129343.jpg}}]{Alexandre Alahi}
+ (Member, IEEE) is currently an
+Assistant Professor with EPFL, where he is leading
+the Visual Intelligence for Transportation Laboratory
+(VITA). Before joining EPFL in 2017, he spent
+multiple years as a Post-Doctoral Researcher and
+a Research Scientist with Stanford University. His
+research interests include computer vision, machine
+learning, and robotics applied to transportation and
+mobility.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}
+    [{\includegraphics[width=1in,height=1.25in,clip,angle=0,origin=c]{figs/authors/Adrian_Munteanu(1).JPG}}]{Adrian Munteanu}
+(M’07) is professor at the Electronics and Informatics (ETRO) department of the Vrije Universiteit Brussel (VUB), Belgium. He received the MSc degree in Electronics and Telecommunications from Politehnica University of Bucharest, Romania, in 1994, the MSc degree in Biomedical Engineering from University of Patras, Greece, in 1996, and the Doctorate degree in Applied Sciences (Maxima Cum Laudae) from Vrije Universiteit Brussel, Belgium, in 2003. In the period 2004-2010 he was post-doctoral fellow with the Fund for Scientific Research – Flanders (FWO), Belgium, and since 2007, he is professor at VUB.
+His research interests include image, video and 3D graphics compression, deep learning, distributed visual processing, error-resilient coding, and multimedia transmission over networks.
+He is the author of more than 400 journal and conference publications, book chapters, and contributions to standards, and holds 7 patents in image and video coding. He is the recipient of the 2004 BARCO-FWO prize for his PhD work, the (co-)recipient of the Most Cited Paper Award from Elsevier for 2007, and of 10 other scientific prizes and awards. He served as Associate Editor for IEEE Transactions on Multimedia and currently serves as Associate Editor for IEEE Transactions on Image Processing.
+\end{IEEEbiography}
+
 
 
 
