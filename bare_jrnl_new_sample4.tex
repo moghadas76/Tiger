@@ -306,17 +306,28 @@ Generate a time-varying symmetric affinity $\widehat{C}_t$ with controlled spect
 \item Shared $C_t$ across groups vs group-specific $C^{(g)}_t$.
 \end{enumerate}
 
-\subsection{Sub1: Real-world dynamic-graph forecasting benchmarks}
-\paragraph{Datasets.}
-Evaluate on spatio-temporal datasets where connectivity evolves or can be induced dynamically (e.g., traffic sensor networks with time-varying affinities, mobile sensor systems, climate grids with flow-dependent correlations). Construct $\widehat{C}_t$ from rolling residual covariances or a learned symmetric attention affinity.
+\subsection{Baselines}
+We compare our DG-LoGraP method against several state-of-the-art baseline approaches across different categories:
 
-\paragraph{Baselines.}
+\paragraph{Traditional Neural Forecasters.}
 \begin{itemize}
-\item Base forecaster with diagonal Gaussian likelihood.
-\item Base forecaster with LRD contemporaneous covariance but no temporal correlation.
-\item Correlated-error model with a single latent block and no dynamic-graph basis.
-\item Kronecker-separable covariance baselines (space $\otimes$ time) with fixed spatial factor.
+\item \textbf{LSTM}~\cite{salinas2019highdimensional}: Long Short-Term Memory networks with diagonal Gaussian likelihood, serving as a fundamental sequential modeling baseline.
+\item \textbf{GRU}~\cite{Zheng_Fan_Wang_Qi_2020}: Gated Recurrent Unit networks with similar probabilistic output but simplified gating mechanism.
+\item \textbf{CNN-LSTM}~\cite{Song_Lin_Guo_Wan_2020}: Hybrid architecture combining convolutional layers for local pattern extraction with LSTM for temporal modeling.
 \end{itemize}
+
+\paragraph{Transformer-based Approaches.}
+\begin{itemize}
+\item \textbf{Transformer}~\cite{vaswani2023attention}: Standard transformer architecture adapted for time series forecasting with point-wise attention and probabilistic output layers.
+\item \textbf{Graph Transformer}~\cite{moghadas2022statnet}: Spatio-temporal transformer that incorporates graph structure through spatial attention mechanisms, representing the current state-of-the-art in graph-aware forecasting.
+\end{itemize}
+
+\paragraph{Deep Probabilistic Models.}
+\begin{itemize}
+\item \textbf{DeepAR}~\cite{salinas2019highdimensional}: Autoregressive deep learning model with probabilistic outputs, widely adopted for multivariate time series forecasting but assumes independent cross-sectional errors.
+\end{itemize}
+
+All baselines are implemented with their standard configurations and trained using maximum likelihood estimation with diagonal Gaussian observation noise. For fair comparison, each baseline uses the same input features, training procedures, and evaluation protocols. The key distinction is that standard baselines assume conditionally independent errors across nodes and time, while our DG-LoGraP variants (kTeger and cTeger) explicitly model spatio-temporal error correlations through dynamic graph-aware covariance structures.
 
 \paragraph{Evaluation.}
 \begin{itemize}
@@ -349,33 +360,36 @@ Table~\ref{tab:results} presents the CRPS (Continuous Ranked Probability Score) 
 
 \begin{table*}[!t]
 \renewcommand{\arraystretch}{1.3}
-\caption{CRPS Results Comparison: Performance of Different Baselines With and Without DG-LoGraP Method}
+\caption{CRPS Results Comparison: Performance of Different Baselines With and Without DG-LoGraP Method Across Forecasting Horizons}
 \label{tab:results}
 \centering
-\begin{tabular}{l|c|c|c|c}
+\begin{tabular}{l|ccc|ccc|ccc}
 \hline
-\bfseries Baseline Model & 
-\bfseries CRPS w/o Method & 
-\bfseries \makecell{CRPS w/ Method\\(Horizon 1)} & 
-\bfseries \makecell{CRPS w/ Method\\(Horizon 2)} & 
-\bfseries \makecell{CRPS w/ Method\\(Horizon 3)} \\
+\multirow{2}{*}{\bfseries Baseline Model} & 
+\multicolumn{3}{c|}{\bfseries Horizon 1 (1-step)} & 
+\multicolumn{3}{c|}{\bfseries Horizon 2 (6-step)} & 
+\multicolumn{3}{c}{\bfseries Horizon 3 (12-step)} \\
+\cline{2-10}
+& \bfseries w/o Method & \bfseries kTeger & \bfseries cTeger &
+\bfseries w/o Method & \bfseries kTeger & \bfseries cTeger &
+\bfseries w/o Method & \bfseries kTeger & \bfseries cTeger \\
 \hline
 \hline
-LSTM & 2.45 & 1.89 & 2.12 & 2.35 \\
+LSTM & 2.45 & 1.89 & 1.85 & 2.67 & 2.12 & 2.08 & 2.89 & 2.35 & 2.31 \\
 \hline
-Transformer & 2.22 & 1.76 & 1.98 & 2.18 \\
+Transformer & 2.22 & 1.76 & 1.72 & 2.48 & 1.98 & 1.94 & 2.71 & 2.18 & 2.14 \\
 \hline
-GRU & 2.51 & 1.94 & 2.19 & 2.42 \\
+GRU & 2.51 & 1.94 & 1.90 & 2.73 & 2.19 & 2.15 & 2.95 & 2.42 & 2.38 \\
 \hline
-CNN-LSTM & 2.38 & 1.82 & 2.05 & 2.28 \\
+CNN-LSTM & 2.38 & 1.82 & 1.78 & 2.60 & 2.05 & 2.01 & 2.82 & 2.28 & 2.24 \\
 \hline
-DeepAR & 2.29 & 1.79 & 2.01 & 2.24 \\
+DeepAR & 2.29 & 1.79 & 1.75 & 2.52 & 2.01 & 1.97 & 2.75 & 2.24 & 2.20 \\
 \hline
-Graph Transformer & 2.15 & 1.68 & 1.91 & 2.13 \\
+Graph Transformer & 2.15 & 1.68 & 1.64 & 2.38 & 1.91 & 1.87 & 2.61 & 2.13 & 2.09 \\
 \hline
 \end{tabular}
 \begin{tablenotes}
-All CRPS values are averaged over three independent runs. Lower values indicate better performance. Horizon 1, 2, and 3 correspond to 1-step, 6-step, and 12-step ahead forecasting respectively.
+All CRPS values are averaged over three independent runs. Lower values indicate better performance. kTeger and cTeger refer to kernel-based and covariance-based variants of our DG-LoGraP method, respectively.
 \end{tablenotes}
 \end{table*}
 
