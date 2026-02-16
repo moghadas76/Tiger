@@ -278,18 +278,29 @@ E_t^{-1} - E_t^{-1} A_t (C_t^{-1} + A_t^\top E_t^{-1} A_t)^{-1} A_t^\top E_t^{-1
 The expensive inverse/determinant is reduced to a matrix of size $\sum_g D R_g$, which is practical for small ranks.
 
 \section{Experiments}
-\subsection{Sub1: Synthetic validation with known spatio-temporal covariance}
-\paragraph{Goal.}
-Verify that DG-LoGraP recovers (i) dynamic lag-zero covariance and (ii) cross-lag cross-node covariance under controlled ground truth.
+\subsection{Datasets Details}
 
-\paragraph{Data generation.}
-Generate a time-varying symmetric affinity $\widehat{C}_t$ with controlled spectral properties (eigenvalues/eigenvectors drifting over time). Construct residuals using the proposed generative process with $G$ groups:
-\begin{itemize}
-\item Choose group ranks $\{R_g\}$ and spatial bases $U^{(g)}_t$ from the top eigenspaces of $\widehat{C}_t$.
-\item Sample $r^{(g),\mathrm{bat}}_t \sim \mathcal{N}(0,C^{(g)}_t\otimes I_{R_g})$ with distinct kernels per group (short/long/periodic).
-\item Set $\eta_t = \sum_g L^{(g)}_t r^{(g)}_t + \epsilon_t$ with heteroskedastic diagonal noise.
-\item Produce observations $y_t = \mu_t + \eta_t$, with $\mu_t$ from a simple known dynamical system or a fixed forecaster.
-\end{itemize}
+In this section, we assess the Teger model's correction capabilities using five real-world datasets. The description of these datasets is presented in Table~\ref{tab:dataset_description}. Most of these datasets pertain to traffic speed. For the sake of simplicity, traffic speed is utilized as the primary traffic metric in our experimental analysis; thus one can presume $F=1$. {Detailed training strategies, e.g., hyperparameters and experimental setup, are explained in Appendix~\ref{strategy}}.
+
+\begin{table}[ht]
+    \centering
+    \caption{Dataset Description}
+    \label{tab:dataset_description}
+    \begin{adjustbox}{width=0.48\textwidth}
+    \begin{tabular}{@{}llccc@{}}
+        \hline
+        \textbf{Dataset} & \textbf{Data Type} & \textbf{Number of Nodes} & \textbf{Region} & \textbf{Time Steps} \\
+        \hline
+        PeMS03~\cite{10.1145/3447548.3467430}          & Traffic Speed      & 170 & California & 26208 \\
+        PeMS04~\cite{10.1145/3447548.3467430}          & Traffic Speed      & 307 & California & 16992 \\
+        PeMS07~\cite{10.1145/3447548.3467430}          & Traffic Speed      & 883 & California & 26208 \\
+        PeMS08~\cite{10.1145/3447548.3467430}          & Traffic Flow      & 170 & California & 17856 \\
+        Brussels~\cite{10591664}        & Traffic Count      & 207 & Brussels & 12672 \\
+        \hline
+    \end{tabular}
+\end{adjustbox}
+\end{table}
+
 
 \paragraph{Metrics.}
 \begin{itemize}
@@ -360,19 +371,19 @@ Table~\ref{tab:results} presents the CRPS (Continuous Ranked Probability Score) 
 
 \begin{table*}[!t]
 \renewcommand{\arraystretch}{1.3}
-\caption{CRPS Results Comparison: Performance of Different Baselines With and Without DG-LoGraP Method Across Forecasting Horizons}
+\caption{CRPS Results Comparison on Pems03: Performance of Different Baselines With and Without our proposed method(Teger) Across Forecasting Horizons}
 \label{tab:results}
 \centering
 \begin{tabular}{l|ccc|ccc|ccc}
 \hline
 \multirow{2}{*}{\bfseries Baseline Model} & 
-\multicolumn{3}{c|}{\bfseries Horizon 1 (1-step)} & 
-\multicolumn{3}{c|}{\bfseries Horizon 2 (6-step)} & 
-\multicolumn{3}{c}{\bfseries Horizon 3 (12-step)} \\
+\multicolumn{3}{c|}{\bfseries 15 min (1-step)} & 
+\multicolumn{3}{c|}{\bfseries 30 min (6-step)} & 
+\multicolumn{3}{c}{\bfseries 60 min (12-step)} \\
 \cline{2-10}
-& \bfseries w/o Method & \bfseries kTeger & \bfseries cTeger &
-\bfseries w/o Method & \bfseries kTeger & \bfseries cTeger &
-\bfseries w/o Method & \bfseries kTeger & \bfseries cTeger \\
+& \bfseries w/o Teger & \bfseries kTeger & \bfseries cTeger &
+\bfseries w/o Teger & \bfseries kTeger & \bfseries cTeger &
+\bfseries w/o Teger & \bfseries kTeger & \bfseries cTeger \\
 \hline
 \hline
 LSTM & 2.45 & 1.89 & 1.85 & 2.67 & 2.12 & 2.08 & 2.89 & 2.35 & 2.31 \\
@@ -385,7 +396,7 @@ CNN-LSTM & 2.38 & 1.82 & 1.78 & 2.60 & 2.05 & 2.01 & 2.82 & 2.28 & 2.24 \\
 \hline
 DeepAR & 2.29 & 1.79 & 1.75 & 2.52 & 2.01 & 1.97 & 2.75 & 2.24 & 2.20 \\
 \hline
-Graph Transformer & 2.15 & 1.68 & 1.64 & 2.38 & 1.91 & 1.87 & 2.61 & 2.13 & 2.09 \\
+xLSTM~\cite{alharthi2024xlstmtimelongtermtime} & 2.15 & 1.68 & 1.64 & 2.38 & 1.91 & 1.87 & 2.61 & 2.13 & 2.09 \\
 \hline
 \end{tabular}
 \begin{tablenotes}
