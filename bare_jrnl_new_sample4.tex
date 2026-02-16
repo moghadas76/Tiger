@@ -160,122 +160,109 @@ Let $\{y_t\}_{t=1}^T$ be a spatio-temporal time series on $N$ nodes, where $y_t 
 \end{equation}
 Our goal is to model the joint distribution of residuals over a finite horizon $D$ and thereby capture (i) contemporaneous covariance across nodes, and (ii) spatio-temporal cross-covariance across both nodes and time lags.
 
-\subsection{DG-LoGraP: grouped latent spatio-temporal residual model}
-We propose \textbf{DG-LoGraP} (Dynamic-Graph Low-Rank-plus-Diagonal with Grouped Latent Spatio-Temporal Processes), defined by
+\subsection{Probabilistic Autoregressive Formulation}
+
+Let $\mathbf{x}_t = [x_{1,t}, \ldots, x_{N,t}]^T \in \mathbb{R}^N$ denote the vector of multivariate time series variables at time step $t$, where $N$ represents the number of spatially distributed nodes (e.g., traffic sensors). The objective of probabilistic spatio-temporal forecasting is to estimate the joint conditional distribution:
 \begin{equation}
-\eta_t \;=\; \sum_{g=1}^{G} L^{(g)}_t r^{(g)}_t \;+\; \epsilon_t,
-\qquad
-\epsilon_t \sim \mathcal{N}\!\left(0,\mathrm{diag}(d_t)\right).
-\label{eq:decomp}
+p(\mathbf{x}_{T+1:T+Q} | \mathbf{x}_{T-P+1:T}; \mathbf{v}_{T-P+1:T+Q}),
 \end{equation}
-Here $L^{(g)}_t \in \mathbb{R}^{N \times R_g}$ is the loading matrix for group $g$ with rank $R_g$, $r^{(g)}_t \in \mathbb{R}^{R_g}$ is a latent factor, and $d_t \in \mathbb{R}^N_{+}$ is a heteroskedastic diagonal variance. Groups are assumed independent:
+given the observed history $\{\mathbf{x}_t\}_{t=1}^T$ and time-dependent covariates $\mathbf{v}_t$ (e.g., time of day, day of week). The problem involves predicting $Q$ future time steps using $P$ historical observations, which can be factorized as:
 \begin{equation}
-r^{(g)}_{\cdot} \perp r^{(g')}_{\cdot}\quad (g\neq g'),\qquad
-\epsilon_{\cdot} \perp r^{(g)}_{\cdot}.
+p(\mathbf{x}_{T+1:T+Q} | \mathbf{x}_{T-P+1:T}; \mathbf{v}_{T-P+1:T+Q}) = \prod_{t=T+1}^{T+Q} p(\mathbf{x}_t | \mathbf{x}_{t-P:t-1}; \mathbf{v}_{t-P:t}).
+\label{eq:autoregressive}
 \end{equation}
 
-\paragraph{Contemporaneous covariance (low-rank-plus-diagonal).}
-At a fixed time $t$, Eq.~\eqref{eq:decomp} implies the lag-zero covariance
+In neural architectures, the conditioning information is encoded into a latent state vector $\mathbf{h}_t$, allowing Eq.~\eqref{eq:autoregressive} to be expressed concisely as:
 \begin{equation}
-\Sigma^{(0)}_t := \mathrm{Cov}(\eta_t)
-= \sum_{g=1}^{G} L^{(g)}_t L^{(g)\top}_t \;+\; \mathrm{diag}(d_t),
-\label{eq:lag0}
+p(\mathbf{x}_{T+1:T+Q} | \mathbf{x}_{T-P+1:T}; \mathbf{v}_{T-P+1:T+Q}) = \prod_{t=T+1}^{T+Q} p(\mathbf{x}_t | \mathbf{h}_t),
+\label{eq:neural_autoregressive}
 \end{equation}
-which is explicitly low-rank-plus-diagonal and hence scalable.
+where $\mathbf{h}_t$ is mapped to parameters of a parametric distribution.
 
-\subsection{Dynamic-graph-aware parameterization of $L^{(g)}_t$}
-To inject dynamic graph structure into contemporaneous covariance, we construct a time-varying \emph{covariance graph} (or any symmetric affinity) $\widehat{C}_t \in \mathbb{R}^{N\times N}$ derived from data and/or the model state (e.g., an exponential moving average of residual outer products, or an attention-induced symmetric affinity). Let its eigendecomposition be
+Our methodology employs a multivariate Gaussian distribution as the probabilistic head, decomposing the time series variable as $\mathbf{x}_t = \boldsymbol{\mu}_t + \boldsymbol{\eta}_t$, where $\boldsymbol{\eta}_t \sim \mathcal{N}(\mathbf{0}, \boldsymbol{\Sigma}_t)$ represents the stochastic error component. To efficiently model the covariance matrix $\boldsymbol{\Sigma}_t$ for large $N$, we adopt a low-rank-plus-diagonal parameterization:
 \begin{equation}
-\widehat{C}_t = \widehat{V}_t \widehat{\Lambda}_t \widehat{V}_t^\top.
+\boldsymbol{\Sigma}_t = \mathbf{L}_t \mathbf{L}_t^T + \mathrm{diag}(\mathbf{d}_t),
+\label{eq:lrd_covariance}
 \end{equation}
-We define a group-specific low-rank spatial basis using leading eigenvectors:
-\begin{equation}
-U^{(g)}_t := \widehat{V}_t[:,1\!:\!R_g],
-\end{equation}
-and parameterize
-\begin{equation}
-L^{(g)}_t := U^{(g)}_t S^{(g)}_t,
-\end{equation}
-where $S^{(g)}_t \in \mathbb{R}^{R_g \times R_g}$ is a learnable scaling (e.g., diagonal positive or Cholesky factor) output by a small network on the hidden state. This makes the low-rank covariance subspace adapt to the dynamic graph, while $S^{(g)}_t$ controls group magnitudes and anisotropy inside the subspace.
-
-\subsection{Spatio-temporal cross-covariance via grouped latent processes}
-We capture serial correlation within a finite horizon $D$ by stacking residuals:
-\begin{equation}
-\eta^{\mathrm{bat}}_t := \mathrm{vec}(\eta_{t-D+1:t}) \in \mathbb{R}^{DN}.
-\end{equation}
-For each group $g$, define stacked latents
-\begin{equation}
-r^{(g),\mathrm{bat}}_t := \mathrm{vec}(r^{(g)}_{t-D+1:t}) \in \mathbb{R}^{DR_g},
-\end{equation}
-and impose a Kronecker temporal correlation:
-\begin{equation}
-r^{(g),\mathrm{bat}}_t \sim \mathcal{N}\!\left(0,\, C^{(g)}_t \otimes I_{R_g}\right),
-\label{eq:kron}
-\end{equation}
-where $C^{(g)}_t \in \mathbb{R}^{D\times D}$ is a \emph{dynamic} correlation matrix.
-
-\paragraph{Dynamic kernel-mixture for $C^{(g)}_t$.}
-We parameterize $C^{(g)}_t$ as a convex mixture of $M$ base kernel matrices:
-\begin{equation}
-C^{(g)}_t = \sum_{m=1}^{M} w^{(g)}_{m,t} K_m,
-\qquad
-w^{(g)}_{m,t}\ge 0,\;\;\sum_{m=1}^{M} w^{(g)}_{m,t}=1,
-\label{eq:kernelmix}
-\end{equation}
-where each $K_m$ is a fixed $D\times D$ PSD kernel matrix (e.g., squared-exponential with lengthscale $\ell_m$, plus an identity component). The weights $w^{(g)}_{m,t}$ are produced by a softmax network applied to the base model hidden state at time $t$, enabling nonstationary temporal correlation.
-
-\paragraph{Implied spatio-temporal cross-covariance.}
-For any $i\neq j$ in $\{0,\dots,D-1\}$, the model yields
-\begin{equation}
-\mathrm{Cov}(\eta_{t-i},\eta_{t-j})
-=\sum_{g=1}^{G} C^{(g)}_t[i,j]\; L^{(g)}_{t-i} L^{(g)\top}_{t-j},
-\label{eq:crosscov}
-\end{equation}
-explicitly coupling spatial low-rank structure with temporal correlation.
-
-\subsection{Batch covariance and likelihood}
-Define the block-diagonal loading operator
-\begin{equation}
-L^{(g),\mathrm{bat}}_t := \mathrm{blkdiag}\!\left(L^{(g)}_{t-D+1},\dots,L^{(g)}_{t}\right)\in\mathbb{R}^{DN\times DR_g},
-\end{equation}
-and stack diagonal variances $d^{\mathrm{bat}}_t := \mathrm{vec}(d_{t-D+1:t})\in\mathbb{R}^{DN}_{+}$. Marginalizing latents gives
-\begin{equation}
-\eta^{\mathrm{bat}}_t \sim \mathcal{N}(0,\Sigma^{\mathrm{bat}}_t),
-\end{equation}
-with
-\begin{equation}
-\Sigma^{\mathrm{bat}}_t
-=
-\sum_{g=1}^{G}
-L^{(g),\mathrm{bat}}_t (C^{(g)}_t\otimes I_{R_g}) L^{(g),\mathrm{bat}\top}_t
-\;+\;
-\mathrm{diag}(d^{\mathrm{bat}}_t).
-\label{eq:sigmabat}
-\end{equation}
-The negative log-likelihood over the training horizon is
-\begin{equation}
-\mathcal{L}(\theta) = \sum_{t=D}^{T} \frac{1}{2}\left[
-\log\det(\Sigma^{\mathrm{bat}}_t) + \eta^{\mathrm{bat}\top}_t \Sigma^{\mathrm{bat}-1}_t \eta^{\mathrm{bat}}_t
-\right] + \mathrm{const}.
-\end{equation}
-
-\subsection{Efficient computation via Woodbury and determinant lemma}
-A naive evaluation of $\log\det(\Sigma^{\mathrm{bat}}_t)$ and $\Sigma^{\mathrm{bat}-1}_t$ scales cubically in $DN$. We exploit the structure in Eq.~\eqref{eq:sigmabat}. Let
+where $\mathbf{L}_t \in \mathbb{R}^{N \times R}$ ($R \ll N$) and $\mathbf{d}_t \in \mathbb{R}^N_+$. The model parameters $\boldsymbol{\theta}(\mathbf{h}_t) = \{\boldsymbol{\mu}_t, \mathbf{L}_t, \mathbf{d}_t\}$ are parameterized through shared mapping functions:
 \begin{align}
-E_t &:= \mathrm{diag}(d^{\mathrm{bat}}_t), \\
-A_t &:= \left[L^{(1),\mathrm{bat}}_t \;\; \cdots \;\; L^{(G),\mathrm{bat}}_t\right], \\
-C_t &:= \mathrm{blkdiag}\!\left(C^{(1)}_t\!\otimes\! I_{R_1},\dots,C^{(G)}_t\!\otimes\! I_{R_G}\right).
+\mu_i(\mathbf{h}_{i,t}) &= \mathbf{w}_\mu^T \mathbf{h}_{i,t}, \\
+d_i(\mathbf{h}_{i,t}) &= \log(1 + \exp(\mathbf{w}_d^T \mathbf{h}_{i,t})), \\
+\mathbf{l}_i(\mathbf{h}_{i,t}) &= \mathbf{W}_l \mathbf{h}_{i,t},
 \end{align}
-Then $\Sigma^{\mathrm{bat}}_t = E_t + A_t C_t A_t^\top$, and we apply
+where $\mathbf{h}_{i,t} \in \mathbb{R}^H$, and $\mathbf{w}_\mu, \mathbf{w}_d \in \mathbb{R}^H$, $\mathbf{W}_l \in \mathbb{R}^{R \times H}$ are learnable parameters.
+
+\subsection{Temporal Error Correlation Modeling}
+
+Classical autoregressive models typically assume temporal independence of errors: $\mathrm{Cov}(\boldsymbol{\eta}_s, \boldsymbol{\eta}_t) = \mathbf{0}$ for $s \neq t$. However, this assumption neglects important serial correlations in forecast residuals that can lead to miscalibration and suboptimal predictive performance.
+
+To capture spatio-temporal dependencies, we extend the error modeling over a finite horizon $D$ by stacking residuals: $\boldsymbol{\eta}^{\mathrm{bat}}_t = \mathrm{vec}(\boldsymbol{\eta}_{t-D+1:t}) \in \mathbb{R}^{DN}$. We model the joint distribution as:
+\begin{equation}
+\boldsymbol{\eta}^{\mathrm{bat}}_t \sim \mathcal{N}(\mathbf{0}, \boldsymbol{\Sigma}^{\mathrm{bat}}_t),
+\label{eq:batched_error}
+\end{equation}
+where the batch covariance $\boldsymbol{\Sigma}^{\mathrm{bat}}_t \in \mathbb{R}^{DN \times DN}$ captures both spatial and temporal correlations.
+
+\subsection{Dynamic Graph-Aware Spatial Correlation}
+
+To incorporate spatial dependencies inherent in transportation networks, we introduce a dynamic graph $\mathcal{G}_t = (\mathcal{V}, \mathcal{E}_t, \mathbf{A}_t)$ where $\mathcal{V}$ represents sensor locations, $\mathcal{E}_t$ denotes time-varying connectivity, and $\mathbf{A}_t \in \mathbb{R}^{N \times N}$ is the adjacency matrix encoding spatial relationships at time $t$.
+
+We decompose the batch covariance as:
+\begin{equation}
+\boldsymbol{\Sigma}^{\mathrm{bat}}_t = \mathbf{L}^{\mathrm{bat}}_t (\mathbf{C}_t \otimes \mathbf{G}_t) (\mathbf{L}^{\mathrm{bat}}_t)^T + \mathrm{diag}(\mathbf{d}^{\mathrm{bat}}_t),
+\label{eq:graph_aware_covariance}
+\end{equation}
+where $\mathbf{L}^{\mathrm{bat}}_t = \mathrm{blkdiag}(\mathbf{L}_{t-D+1}, \ldots, \mathbf{L}_t) \in \mathbb{R}^{DN \times DR}$, $\mathbf{C}_t \in \mathbb{R}^{D \times D}$ captures temporal correlation, and $\mathbf{G}_t \in \mathbb{R}^{R \times R}$ encodes spatial factor covariance informed by the graph structure.
+
+The temporal correlation matrix $\mathbf{C}_t$ is parameterized as a dynamic kernel mixture:
+\begin{equation}
+\mathbf{C}_t = \sum_{m=1}^{M} w_{m,t} \mathbf{K}_m, \quad w_{m,t} \geq 0, \sum_{m=1}^{M} w_{m,t} = 1,
+\label{eq:temporal_kernel_mixture}
+\end{equation}
+where $\{\mathbf{K}_m\}$ are fixed positive semi-definite kernel matrices (e.g., squared exponential with varying length scales) and $\{w_{m,t}\}$ are time-varying mixture weights learned through a softmax network.
+
+\subsection{Curvature-Aware Graph Precision Matrix}
+
+A critical challenge in graph neural networks applied to transportation systems is the oversquashing phenomenon, where information flow between distant nodes becomes exponentially attenuated through bottleneck edges with highly negative discrete curvature. Based on Theorem 4 from Topping et al., edges $(i,j)$ with Balanced Forman curvature $\kappa(i,j) \leq -2 + \delta$ (for small $\delta > 0$) act as information bottlenecks, severely limiting the influence propagation from node $i$ to its extended neighborhood.
+
+To mitigate this limitation, we propose a curvature-aware spatial precision matrix construction:
+
+\paragraph{Step 1: Dynamic Adjacency Computation}
+From the batch-averaged adjacency matrix, we compute:
+\begin{equation}
+\tilde{\mathbf{A}}_t = \frac{1}{B}\sum_{b=1}^{B} \tilde{\mathbf{A}}_{b,t}, \quad \mathbf{W}_t = \frac{1}{2}(\tilde{\mathbf{A}}_t + \tilde{\mathbf{A}}_t^T),
+\end{equation}
+where $B$ represents the batch size and symmetrization ensures valid curvature computation.
+
+\paragraph{Step 2: Bottleneck Identification via Discrete Curvature}
+We compute the Balanced Forman curvature $\kappa_{ij,t}$ for each edge in $\mathbf{W}_t$ and define a bottleneck indicator:
+\begin{equation}
+b_{ij,t} = \mathrm{softplus}(\tau(\kappa_0 - \kappa_{ij,t})),
+\label{eq:bottleneck_indicator}
+\end{equation}
+where $\kappa_0$ is a curvature threshold, $\tau > 0$ controls sensitivity, and $b_{ij,t}$ is large when curvature falls below $\kappa_0$ (indicating strong negative curvature).
+
+\paragraph{Step 3: Curvature-Aware Edge Reweighting}
+To counteract oversquashing, we strengthen coupling along identified bottleneck edges:
+\begin{equation}
+W'_{ij,t} = W_{ij,t}(1 + \lambda b_{ij,t}),
+\label{eq:edge_reweighting}
+\end{equation}
+where $\lambda > 0$ controls the strength of bottleneck mitigation. The corresponding graph Laplacian $\mathcal{L}'_t$ is computed from the reweighted adjacency $\mathbf{W}'_t$.
+
+\paragraph{Step 4: Spatial Precision Matrix}
+The spatial factor covariance is defined as the inverse of a precision matrix:
 \begin{align}
-(E_t + A_t C_t A_t^\top)^{-1}
-&=
-E_t^{-1} - E_t^{-1} A_t (C_t^{-1} + A_t^\top E_t^{-1} A_t)^{-1} A_t^\top E_t^{-1},\\
-\det(E_t + A_t C_t A_t^\top)
-&=
-\det(C_t^{-1} + A_t^\top E_t^{-1} A_t)\,\det(C_t)\,\det(E_t).
+\mathbf{Q}_t &= \alpha \mathbf{I} + \beta \mathcal{L}'_t, \label{eq:precision_matrix}\\
+\mathbf{G}_t &= \mathbf{Q}_t^{-1}, \label{eq:spatial_covariance}
 \end{align}
-The expensive inverse/determinant is reduced to a matrix of size $\sum_g D R_g$, which is practical for small ranks.
+where $\alpha, \beta > 0$ are regularization parameters ensuring positive definiteness.
+
+This construction directly addresses the theoretical limitations identified in Theorem 4 by explicitly increasing conductance along edges most susceptible to information bottlenecking, thereby preserving computational tractability while improving spatial information propagation in the latent factor space.
+
+The complete TEGER model integrates temporal kernel mixtures with curvature-aware spatial modeling, yielding a principled approach to spatio-temporal error correlation that maintains scalability through efficient matrix decompositions while addressing fundamental limitations in graph-based information propagation.
+
+
 
 \section{Experiments}
 \subsection{Datasets Details}
