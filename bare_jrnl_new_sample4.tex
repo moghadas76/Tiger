@@ -34,7 +34,7 @@
 
 \begin{document}
 
-\title{TEGER: TEmporal Graph Error Correction method for multivariate timeseries forecasting}
+\title{TEGER: TEmporal Graph-based Error Correction method for multivariate probabilistic timeseries forecasting}
 
 % \author{IEEE Publication Technology,~\IEEEmembership{Staff,~IEEE,}
 %         % <-this % stops a space
@@ -94,27 +94,65 @@
 
 \maketitle
 
+\begin{abstract}
+Traffic prediction is a vital component of intelligent transportation systems. By reasoning about traffic patterns in both the spatial and temporal dimensions, accurate and interpretable predictions can be provided. A considerable challenge in traffic prediction lies in handling the diverse data distributions caused by vastly different traffic conditions occurring at different locations. LLMs recently attracted interest due to their remarkable capacity to adapt to new datasets with very few labeled data samples, i.e., few-shot adaptability. 
+However, existing forecasting techniques mainly focus on extracting local graph information and forming a text-like prompt, leaving LLM-based traffic prediction an open problem.
+{This work presents a probabilistic LLM for traffic forecasting with five highlights.} We propose a graph-aware LLM for traffic prediction that considers proximal traffic information. Specifically, by considering the traffic of neighboring nodes as covariates, our model outperforms the corresponding time-series LLM. Furthermore, we adopt a lightweight approach for efficient domain adaptation when facing new data distributions in few-shot fashion. 
+The comparative experiments demonstrate that the proposed Strada-LLM method outperforms the state-of-the-art LLM-based and traditional GNN-based supervised approaches. Furthermore, Strada-LLM can be easily adapted to different LLM backbones without a noticeable performance drop. 
+\end{abstract}
+
+\begin{IEEEkeywords}
+Data-based approaches, Multivariate time-series forecasting, Spatio-Temporal forecasting, Probabilistic multivariate time-series forecasting, Traffic networks
+\end{IEEEkeywords}
+
 \section{Introduction}
+\IEEEPARstart{W}{ith} the development of Intelligent Transportation Systems, traffic forecasting has received increasing attention. It is a key component of advanced traffic management systems and is crucial in traffic planning, traffic management, and traffic control. Traffic forecasting involves analyzing traffic conditions on roads, including flow, speed, and density, mining traffic patterns, and predicting traffic trends~\cite{li2018diffusion}. This capability provides a scientific foundation for any traffic management department to anticipate and mitigate congestion, implement preemptive vehicle restrictions, and enable urban tourists to select safer and more efficient travel routes~\cite{moghadas2024strada,royat2025gintrip,moghadas2024strada,moghadas2025freqflow, moghadas2025spectflow,moghadas2025chronofusion}.
+
 Accurate probabilistic forecasting for spatio-temporal systems requires not only predicting the conditional mean but also characterizing uncertainty and dependence across space and time. In many real-world settings (e.g., traffic networks, sensor grids, climate fields), the spatial dependency structure is \emph{dynamic}: the strength and even the existence of interactions between nodes can change over time. Classical deep probabilistic forecasters typically assume conditionally independent observation noise across nodes and across time, which can lead to miscalibration and suboptimal learning when residuals exhibit strong contemporaneous (lag-zero) covariance and serial cross-correlation.
 
 A practical and expressive approach in multivariate (non-spatial) forecasting is to use a low-rank-plus-diagonal (LRD) covariance parameterization for contemporaneous errors and to capture temporal cross-covariance by correlating a low-dimensional latent error process within a finite horizon. This provides tractable likelihood evaluation via matrix identities while enriching the residual structure.
-
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig1.pdf}
+\caption{Motivation for modeling spatial error propagation in traffic forecasting. GNN generates forecasts for multiple ANPR cameras in Brussels' traffic network based on the underlying graph structure $\mathcal{G}_t$. Our model is motivated to explicitly model and refine predictions by accounting for correlated forecast uncertainties across the transportation network.}
+\label{fig1}
+\end{figure}
 In this work we extend this principle to spatio-temporal time series on \emph{dynamic graphs}. Our key idea is to (i) model contemporaneous covariance using a dynamic-graph-aware LRD parameterization, where the low-rank subspace adapts to a time-varying covariance graph; and (ii) capture spatio-temporal cross-covariance via a \emph{grouped} set of independent latent spatio-temporal processes, each endowed with its own dynamic temporal correlation within a training horizon. The resulting model yields an interpretable block covariance over space-time windows and retains computational tractability through a generalized Woodbury/determinant-lemma computation in the latent space.
 
-\section{Related Works}
-\subsection{Low-rank-plus-diagonal covariance models}
-Low-rank-plus-diagonal covariance parameterizations are widely used to model high-dimensional covariance structures efficiently. They provide a stable compromise between expressivity (capturing dominant modes of dependence through a low-rank factor) and robustness (capturing idiosyncratic noise through a diagonal term). In deep probabilistic forecasting, LRD structures are commonly generated as outputs of neural networks and used within Gaussian likelihoods for scalable training and inference.
+
+\section{Related Work}\label{related}
+
+The related approaches can be categorized into two main groups: those specifically designed for traffic prediction and those developed for broader time-series forecasting. The latter category includes methods for both univariate and multivariate time series analysis, which have been adapted to handle traffic-related variables.
+
+\subsection{{Statistical models}}
+This class of models served as a fundamental pillar in traffic forecasting for many years, progressively evolving to tackle sophisticated forecasting challenges. Statistical models, such as ARIMA (Autoregressive Integrated Moving Average) \cite{Hamilton1994} established the groundwork by utilizing auto-correlation to predict future outcomes. 
+% Subsequently, ETS (Error, Trend, Seasonality) models \cite{Wen_Gao_Song_Sun_Xu_Zhu_2019} enhanced these methods by breaking down a time series into essential elements, thus enabling more detailed forecasts that incorporate both trends and seasonal variations.
+Subsequently, ETS (Error, Trend, Seasonality) models \cite{franses1991seasonality, Wen_Gao_Song_Sun_Xu_Zhu_2019} break down a time series into essential elements such as trends and seasonal variations, thus enabling more detailed forecasts.
+Theta models~\cite{ASSIMAKOPOULOS2000521, HYNDMAN2003287} marked another notable progression by partially addressing non-linear behavior. 
+Moreover, ~\cite{ASSIMAKOPOULOS2000521, fiorucci2016models} often necessitates significant manual adjustment and specialized knowledge to choose suitable models and parameters for particular forecasting problems. 
+
+\subsection{Neural Traffic forecasting}
+Deep learning-based traffic forecasting is a rapidly developing research area~\cite{Benidis_2022}. Various architectures have been developed, including CNN-based~\cite{Song_Lin_Guo_Wan_2020, ijcai2019p264}, RNN-based~\cite{Zheng_Fan_Wang_Qi_2020}, and LSTM-based models\cite{salinas2019highdimensional, shang2021discrete}. 
+% In light of the recent success of transformers \cite{vaswani2023attention} for sequence-to-sequence modeling for natural language processing, many variations of transformers have been proposed for time series forecasting.
+Inspired by the vanilla transformer mechanism, introduced in~\cite{vaswani2023attention}, PatchTST \cite{nie2023time} highlights the importance of extracting local semantic information from time series data, which is often overlooked in previous models that use point-wise tokens, then re-process the output of a transformer for a point forecast or a probabilistic forecast. On the other
+hand, various other works propose alternative strategies to vanilla attention and build on the transformer architecture,
+% STEP\cite{10.1145/3534678.3539396}
+leading to better models tailored for time-series forecasting~\cite{lim2020temporal, oreshkin2020nbeats, zhou2021informer}. Specifically, models such as~\cite{moghadas2022statnet} propose spatio-temporal attention, others leverage trend-aware decomposition in the definition of the attention layer~\cite{wu2022autoformer, woo2022etsformer, liu2022pyraformer, zhou2022fedformer, ni2024basisformer, li2020enhancing}. On the other hand, there are copula-based transformer models in the literature~\cite{ashok2024tactis2}, better at capturing volatilities, which are defined as the degree of variation in the time-series value over time. We selected transformer-based models due to their powerful ability to extract features and their effectiveness in few-shot learning scenarios. Specifically, we adopt Mistral~\cite{jiang2023mistral7b} as our backbone model.
+
 
 \subsection{Correlated errors in probabilistic forecasting}
 Recent work in multivariate probabilistic forecasting has highlighted the limitations of one-step-ahead independent likelihood training, which ignores serial correlations in forecast errors. A tractable remedy is to introduce a latent low-dimensional error process and correlate it within a finite horizon using a dynamic correlation matrix (e.g., kernel-mixture parameterizations). This constructs a block covariance over a temporal window while maintaining efficient likelihood computation using the Sherman--Morrison--Woodbury identity and the matrix determinant lemma.
 
-\subsection{Spatio-temporal models on dynamic graphs}
-Spatio-temporal graph neural networks (STGNNs) and attention-based architectures model time-varying spatial interactions by allowing adjacency or edge weights to evolve over time. Separately, covariance-graph approaches estimate time-varying covariance matrices and use them as weighted graphs to propagate information. However, most deep spatio-temporal models focus on improving mean prediction and treat residual dependencies crudely, often with diagonal noise assumptions.
-
-\subsection{Sections and Subsections}
-The above threads suggest a gap: a unified probabilistic framework that (i) respects dynamic graph structure in contemporaneous covariance, (ii) models spatio-temporal error cross-covariance in a principled way, and (iii) remains computationally scalable.
 
 \section{Methodology}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig2.pdf}
+\caption{Proposed method.}
+\label{fig2}
+\end{figure*}
+
 \subsection{Problem setup}
 Let $\{y_t\}_{t=1}^T$ be a spatio-temporal time series on $N$ nodes, where $y_t \in \mathbb{R}^N$. Let $\mathcal{G}_t=(\mathcal{V},\mathcal{E}_t)$ denote a dynamic graph capturing time-varying spatial relationships. A base spatio-temporal forecaster produces a predictive mean $\mu_t = f_\theta(\cdot)$, and we define residuals
 \begin{equation}
@@ -328,23 +366,20 @@ Corrupt $\widehat{C}_t$ with controlled noise or lagged updates (stale graphs), 
 
 
 
-\section{App1}
-
- 
- % argument is your BibTeX string definitions and bibliography database(s)
-%\bibliography{IEEEabrv,../bib/paper}
-%
-\section{Simple References}
 
 
-\begin{thebibliography}{1}
-\bibliographystyle{IEEEtran}
 
-\bibitem{ref1}
-{\it{Mathematics Into Type}}. American Mathematical Society. [Online]. Available: https://www.ams.org/arc/styleguide/mit-2.pdf
+% \begin{thebibliography}{1}
+% \bibliographystyle{IEEEtran}
+
+% \bibitem{ref1}
+% {\it{Mathematics Into Type}}. American Mathematical Society. [Online]. Available: https://www.ams.org/arc/styleguide/mit-2.pdf
 
 
-\end{thebibliography}
+% \end{thebibliography}
+
+\bibliographystyle{ieeetr}
+\bibliography{biblio.bib}
 
 
 \newpage
@@ -402,7 +437,7 @@ mobility.
 \end{IEEEbiography}
 
 \begin{IEEEbiography}
-    [{\includegraphics[width=1in,height=1.25in,clip,angle=90,origin=c]{figs/authors/Adrian_Munteanu(1).JPG}}]{Adrian Munteanu}
+    [{\includegraphics[width=1in,height=1.25in,clip,angle=270,origin=c]{figs/authors/Adrian_Munteanu(1).JPG}}]{Adrian Munteanu}
 (M’07) is professor at the Electronics and Informatics (ETRO) department of the Vrije Universiteit Brussel (VUB), Belgium. He received the MSc degree in Electronics and Telecommunications from Politehnica University of Bucharest, Romania, in 1994, the MSc degree in Biomedical Engineering from University of Patras, Greece, in 1996, and the Doctorate degree in Applied Sciences (Maxima Cum Laudae) from Vrije Universiteit Brussel, Belgium, in 2003. In the period 2004-2010 he was post-doctoral fellow with the Fund for Scientific Research – Flanders (FWO), Belgium, and since 2007, he is professor at VUB.
 His research interests include image, video and 3D graphics compression, deep learning, distributed visual processing, error-resilient coding, and multimedia transmission over networks.
 He is the author of more than 400 journal and conference publications, book chapters, and contributions to standards, and holds 7 patents in image and video coding. He is the recipient of the 2004 BARCO-FWO prize for his PhD work, the (co-)recipient of the Most Cited Paper Award from Elsevier for 2007, and of 10 other scientific prizes and awards. He served as Associate Editor for IEEE Transactions on Multimedia and currently serves as Associate Editor for IEEE Transactions on Image Processing.
