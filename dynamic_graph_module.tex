@@ -1,0 +1,527 @@
+% ============================================================================
+% Dynamic Graph Module — Technical Documentation
+% Conference-friendly standalone section / supplementary material
+% ============================================================================
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{mathtools}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{bm}
+\usepackage{bbm}
+\usepackage{geometry}
+\geometry{margin=0.75in}
+
+% ---- macros ----------------------------------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Ident}{\mathbf{I}}
+\newcommand{\bW}{\mathbf{W}}
+\newcommand{\bL}{\mathbf{L}}
+\newcommand{\bA}{\mathbf{A}}
+\newcommand{\bP}{\mathbf{P}}
+\newcommand{\bQ}{\mathbf{Q}}
+\newcommand{\bG}{\mathbf{G}}
+\newcommand{\bC}{\mathbf{C}}
+\newcommand{\bD}{\mathbf{D}}
+\newcommand{\bV}{\mathbf{V}}
+\newcommand{\bU}{\mathbf{U}}
+\newcommand{\bSigma}{\boldsymbol{\Sigma}}
+\newcommand{\bkappa}{\boldsymbol{\kappa}}
+\newcommand{\blam}{\lambda}
+\newcommand{\btau}{\tau}
+\newcommand{\softplus}{\mathrm{softplus}}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\kron}{\otimes}
+\DeclareMathOperator{\blkdiag}{blkdiag}
+
+\title{\textbf{Dynamic Graph Module:}\\
+Curvature-Aware Spatio-Temporal Covariance Modeling\\[4pt]
+{\normalsize Technical Reference for the \texttt{dynamic\_graph.py} Implementation}}
+
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ============================================================================
+\begin{abstract}
+This document provides a self-contained mathematical reference for the
+\texttt{dynamic\_graph} module, which implements curvature-aware,
+dynamic-graph-driven factor covariance modeling for multivariate
+probabilistic time-series forecasting.  The module supplies the spatial
+factor covariance $\bG_t \in \R^{R \times R}$ that enters the Kronecker
+batch covariance
+$\bSigma_t^{\mathrm{bat}} = \bL_t^{\mathrm{bat}}
+(\bC_t \kron \bG_t)\,(\bL_t^{\mathrm{bat}})^\top + \diag(\mathbf{d}_t^{\mathrm{bat}})$,
+enabling jointly correlated forecasting across both temporal and spatial
+dimensions.  Five alternative parameterizations of $\bG_t$ are implemented,
+ranging from graph-Laplacian spectral projections to fully learnable
+low-rank covariances.
+\end{abstract}
+
+% ============================================================================
+\section{Overview and Notation}
+\label{sec:overview}
+
+Let $N$ denote the number of spatial nodes (time series),
+$D$ the prediction horizon, and $R \ll N$ the latent factor rank.
+The module constructs a \emph{factor covariance} matrix
+$\bG_t \in \R^{R \times R}$ ($\bG_t \succ 0$) that captures
+cross-series spatial correlation in the latent space.
+Table~\ref{tab:notation} summarizes the key symbols.
+
+\begin{table}[h]
+\centering\small
+\caption{Notation reference.}
+\label{tab:notation}
+\begin{tabular}{@{}cl@{}}
+\toprule
+Symbol & Description \\
+\midrule
+$\bA \in \R^{N\times N}$ & Static adjacency matrix \\
+$\bW_t$ & Symmetrized adjacency ($\frac{1}{2}(\bA+\bA^\top)$) \\
+$\bL$ & Graph Laplacian ($\bD - \bW$) \\
+$\bL_{\mathrm{sym}}$ & Symmetric-normalized Laplacian ($\Ident - \bD^{-\frac12}\bW\bD^{-\frac12}$) \\
+$\bP \in \R^{N\times R}$ & Spectral projection (Fiedler eigenvectors) \\
+$\bL_R = \bP^\top \bL' \bP$ & Projected Laplacian in $\R^{R\times R}$ \\
+$\bkappa_{ij}$ & Balanced Forman curvature of edge $(i,j)$ \\
+$b_{ij}$ & Bottleneck indicator score \\
+$\bC_t \in \R^{D\times D}$ & Temporal correlation (kernel mixture) \\
+$\bG_t \in \R^{R\times R}$ & Factor (spatial) covariance \\
+$\bSigma_t^{\mathrm{bat}}$ & Batch covariance ($DN \times DN$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Static Graph Loading}
+\label{sec:static_graph}
+
+A static graph $\bA \in \R^{N \times N}$ is loaded from a CSV file with
+columns \texttt{(from, to, distance)}.  Edges are weighted via a Gaussian
+kernel:
+\begin{equation}
+  A_{ij} = \exp\!\bigl(-d_{ij}^2 / 2\bigr),
+  \label{eq:gaussian_weight}
+\end{equation}
+where $d_{ij}$ is the raw distance.  Self-loops are added
+($\bA \leftarrow \bA + \Ident_N$) and the matrix is symmetrically
+normalized:
+\begin{equation}
+  \hat{\bA} = \bD^{-\frac{1}{2}} \bA \, \bD^{-\frac{1}{2}},
+  \qquad D_{ii} = \textstyle\sum_j A_{ij}.
+\end{equation}
+
+% ============================================================================
+\section{Graph Laplacian Primitives}
+\label{sec:laplacian}
+
+\paragraph{Combinatorial Laplacian.}
+$\bL = \bD - \bW$, where $\bW = \frac12(\bA + \bA^\top)$.
+
+\paragraph{Precision from adjacency.}
+A positive-definite (PD) graph precision is constructed as:
+\begin{equation}
+  \bQ = \alpha\,\Ident_N + \beta\,\bL, \qquad \alpha > 0,
+  \label{eq:precision_adj}
+\end{equation}
+guaranteeing $\bQ \succ 0$ because $\bL \succeq 0$ for any undirected graph.
+
+% ============================================================================
+\section{Balanced Forman Curvature}
+\label{sec:curvature}
+
+Edge curvature provides a discrete analogue of Ricci curvature on graphs.
+Edges with negative curvature identify \emph{bottlenecks} whose
+strengthening improves information flow.
+
+\paragraph{Full Balanced Forman curvature.}
+Self-loops are first removed ($W_{ii} \leftarrow 0$); then for each edge
+$(i,j)$ with $W_{ij} > 0$:
+\begin{align}
+  \kappa_{ij} &= w_{ij}\!\left(\frac{1}{\sqrt{d_i}}
+  + \frac{1}{\sqrt{d_j}}\right) \nonumber \\
+  &\quad + w_{ij} \!\!\sum_{k \in \Delta(i,j)}
+    \left(\sqrt{\frac{w_{ik}}{d_i}}
+    + \sqrt{\frac{w_{jk}}{d_j}}\right)
+  - w_{ij},
+  \label{eq:bfc_full}
+\end{align}
+where $d_i = \sum_{k \neq i} w_{ik}$ is the degree excluding self-loops
+and $\Delta(i,j)$ is the set of common neighbors.
+
+\paragraph{Lightweight proxy.}
+A faster proxy suitable for dense graphs:
+\begin{equation}
+  \kappa_{ij}^{\mathrm{light}}
+  = \frac{2}{d_{\max}} \cdot
+  \frac{(\bW^2)_{ij}}{d_i + d_j - 2}.
+  \label{eq:bfc_light}
+\end{equation}
+
+\paragraph{Design choice: self-loop removal.}
+Self-loop weights inflate $d_i$, shifting all $\kappa_{ij}$ positive and
+masking genuine bridge/bottleneck edges.  Removing them before curvature
+computation restores negative $\kappa$ on true bottlenecks.
+
+% ============================================================================
+\section{Curvature-Aware Edge Reweighting}
+\label{sec:reweighting}
+
+Edge reweighting follows a three-step pipeline
+(Steps A$\to$B$\to$C).
+
+\subsection{Step A: Symmetrized Adjacency}
+\begin{equation}
+  \bW_t = \tfrac{1}{2}\!\left(\tilde{\bA}_t + \tilde{\bA}_t^\top\right).
+\end{equation}
+For batched inputs, $\tilde{\bA}_t$ is first averaged over the batch
+dimension.
+
+\subsection{Step B: Distribution-Aware Bottleneck Indicator}
+
+Rather than the na\"ive $b_{ij} = \softplus\bigl(\btau(\kappa_0 -
+\kappa_{ij})\bigr)$, which saturates to $\approx 0$ when all
+$\kappa > \kappa_0$, we use a \emph{relative} z-score formulation:
+\begin{align}
+  z_{ij} &= \frac{\mu_\kappa - \kappa_{ij}}
+             {\sigma_\kappa + \epsilon},
+  \label{eq:zscore} \\
+  b_{ij} &= \softplus\!\bigl(\btau \cdot (z_{ij} + \kappa_0)\bigr)
+             \cdot \mathbbm{1}[W_{ij} > 0],
+  \label{eq:bottleneck}
+\end{align}
+where $\mu_\kappa$, $\sigma_\kappa$ are the mean and standard deviation
+of edge curvatures.  Edges with below-average curvature (relative
+bottlenecks) receive $b_{ij} > 0$.  Both $\btau$ and $\kappa_0$ are
+learnable.
+
+\subsection{Step C: Reweighted Laplacian \& Precision}
+\begin{align}
+  W'_{ij} &= W_{ij}\,(1 + \blam\,b_{ij}),
+  \label{eq:reweight} \\
+  \bL'    &= \bD' - \bW',
+  \label{eq:reweight_lap}
+\end{align}
+where $\blam$ is a learnable reweighting strength.  Project to latent space:
+\begin{equation}
+  \bL'_R = \bP^\top \bL'\,\bP \in \R^{R \times R}.
+  \label{eq:project}
+\end{equation}
+
+% ============================================================================
+\section{Factor Covariance Parameterizations}
+\label{sec:factor_cov}
+
+Five alternative modules produce $\bG_t \in \R^{R\times R}$, $\bG_t \succ 0$.
+All are drop-in replaceable.
+
+% ---------- 5.1 -----------------------------------------------------------
+\subsection{Variant 1: \texttt{CurvatureAwareGraphPrecision}}
+\label{sec:cagp}
+
+The full curvature-aware model with multi-hop diffusion:
+\begin{equation}
+  \bQ_t = \alpha\,\Ident_R + \beta\,\bL'_R + \gamma\,(\bL'_R)^k,
+  \qquad \bG_t = \bQ_t^{-1},
+  \label{eq:cagp}
+\end{equation}
+where $k$ is the number of diffusion hops and
+$\alpha, \beta, \gamma, \blam, \kappa_0, \btau$ are all learnable
+(stored in log-space for positivity).  The multi-hop term $\gamma(\bL'_R)^k$
+introduces off-diagonal coupling in the precision, yielding non-trivial
+cross-factor covariance.
+
+\paragraph{Learnable parameters:}
+$\{\log\alpha, \log\beta, \log\gamma, \log\blam, \kappa_0, \log\btau,
+\bP \in \R^{N \times R}\}$.
+
+% ---------- 5.2 -----------------------------------------------------------
+\subsection{Variant 2: \texttt{CurvatureAwareGraphPrecision\_LearnP}}
+\label{sec:cagp_learnp}
+
+Replaces the fixed spectral $\bP$ with a \emph{freely learnable}
+$\bP \in \R^{N \times R}$ (warm-started from Fiedler eigenvectors):
+\begin{equation}
+  \bL'_R = \bar{\bP}^\top \bL'\,\bar{\bP},
+  \qquad \bar{\bP} = \frac{\bP}{\|\bP_{\cdot,r}\|_2},
+  \label{eq:learnp}
+\end{equation}
+where columns are $\ell_2$-normalized for stability.  Since $\bP$ is
+unconstrained, $\bP^\top \bL' \bP$ is no longer diagonal
+$\Rightarrow$ $\bG_t$ develops genuine off-diagonal entries after a few
+gradient steps.
+
+\paragraph{Optional regularizers:}
+\begin{align}
+  \mathcal{L}_{\mathrm{orth}} &= \|\bP^\top \bP - \Ident_R\|_F^2,
+  \label{eq:orth_reg} \\
+  \mathcal{L}_{\mathrm{prox}} &= \|\bP - \bP_0\|_F^2,
+  \label{eq:prox_reg}
+\end{align}
+where $\bP_0$ denotes the initial spectral basis.
+
+% ---------- 5.3 -----------------------------------------------------------
+\subsection{Variant 3: \texttt{CurvatureAwareGraphPrecision\_LearnedRotation}}
+\label{sec:cagp_rotation}
+
+Keeps $\bP$ fixed (spectral) but adds a PSD dense correction:
+\begin{equation}
+  \bG_t = \bQ_t^{-1} + \bV\,\boldsymbol{\Phi}\,\bV^\top,
+  \label{eq:rotation}
+\end{equation}
+where $\bV \in \R^{R\times R}$ is orthonormal (parameterized via the
+Cayley map from a skew-symmetric matrix $\bS$):
+\begin{equation}
+  \bV = (\Ident + \bS)^{-1}(\Ident - \bS),
+  \qquad \bS = \bS_{\mathrm{raw}} - \bS_{\mathrm{raw}}^\top,
+  \label{eq:cayley}
+\end{equation}
+and $\boldsymbol{\Phi} = \diag\!\bigl(\softplus(\boldsymbol{\varphi})\bigr)$
+with learnable $\boldsymbol{\varphi} \in \R^R$.  The correction is
+initialized near zero ($\varphi_r \approx -4$) so training starts from
+the spectral baseline.
+
+Trace normalization ensures scale compatibility with $\Ident_R$:
+\begin{equation}
+  \bG_t \leftarrow \bG_t \cdot \frac{R}{\tr(\bG_t)}.
+  \label{eq:trace_norm}
+\end{equation}
+
+% ---------- 5.4 -----------------------------------------------------------
+\subsection{Variant 4: \texttt{LearnableFactorCovariance}}
+\label{sec:learnable}
+
+Bypasses the graph Laplacian entirely; $\bG_t$ is a learnable PSD matrix:
+\begin{equation}
+  \bG_t = \Ident_R + \bU\,\diag\!\bigl(\softplus(\boldsymbol{\varphi})\bigr)\,\bU^\top
+         + \sigma_{\min}\,\Ident_R,
+  \label{eq:learnable}
+\end{equation}
+where $\bU \in \R^{R \times R_c}$ is a small learnable basis ($R_c \leq R$).
+
+\paragraph{Time-varying mode ($H > 0$).}
+A two-layer MLP modulates eigenvalues from pooled hidden states $\mathbf{h}_t$:
+\begin{equation}
+  \boldsymbol{\varphi}(\mathbf{h}_t)
+  = \softplus\!\bigl(\boldsymbol{\varphi}_{\mathrm{base}}
+    + f_\varphi(\mathbf{h}_t)\bigr),
+  \label{eq:time_vary}
+\end{equation}
+where $f_\varphi : \R^H \to \R^{R_c}$ is zero-initialized so that
+$\bG_t \approx \bG_{\mathrm{static}}$ at the start of training.
+
+% ---------- 5.5 -----------------------------------------------------------
+\subsection{Variant 5: \texttt{GraphFactorKernelMixture}}
+\label{sec:kernel_mixture}
+
+Mirrors the temporal kernel-mixture idea in the spatial (factor) domain.
+Base kernels are \emph{graph diffusion kernels}:
+\begin{equation}
+  \mathbf{H}_m = \exp(-\alpha_m\,\bL_R),
+  \qquad m = 1, \dots, M,
+  \label{eq:diffusion_kernel}
+\end{equation}
+where $\{\alpha_m\}$ are fixed diffusion scales (linearly spaced in
+$[0.5, 4.0]$).  An optional identity kernel $\mathbf{H}_{M} = \Ident_R$
+is appended.  The factor covariance mixes them:
+\begin{equation}
+  \bG_t = \sum_{m=1}^{M} v_{m,t}\,\mathbf{H}_m + \sigma_{\min}\,\Ident_R,
+  \qquad v_{m,t} = \mathrm{softmax}(\mathbf{w})_m,
+  \label{eq:kernel_mix}
+\end{equation}
+where $\mathbf{w}$ are static learnable logits (or produced by an MLP in
+dynamic mode).
+
+% ============================================================================
+\section{Dynamic Graph Generation: SAGSAM}
+\label{sec:sagsam}
+
+The Semi-Autonomous Generation Spatial Adjacency Matrix
+(SAGSAM)~\cite{sagsam2022} produces time-varying adjacency:
+\begin{equation}
+  \tilde{\bA}_t = \mathrm{softmax}\!\bigl(\mathrm{ReLU}(\bE_A\,\bE_A^\top)\bigr) \odot \bA,
+  \label{eq:sagsam}
+\end{equation}
+where $\bE_A \in \R^{N \times d}$ is a learnable node-embedding
+dictionary and $\odot$ denotes element-wise product with the static
+adjacency $\bA$.  The softmax is row-wise, yielding a doubly-stochastic
+attention pattern masked by the static topology.
+
+% ============================================================================
+\section{SAGS-GCN: Graph Convolution with SAGSAM}
+\label{sec:sagsgcn}
+
+SAGS-GCN combines SAGSAM with a node-specific linear transform:
+\begin{align}
+  \mathbf{Z}_t &= (\Ident_N + \tilde{\bA}_t)\,\mathbf{X}_t\,
+                  \mathbf{W}_t + \mathbf{b}_t,
+  \label{eq:sagsgcn} \\
+  \mathbf{W}_t &= \bE_A\,\boldsymbol{\mathcal{W}} \in \R^{N \times C \times F},
+  \label{eq:weight_pool} \\
+  \mathbf{b}_t &= \bE_A\,\boldsymbol{\mathcal{B}} \in \R^{N \times F},
+  \label{eq:bias_pool}
+\end{align}
+where $\boldsymbol{\mathcal{W}} \in \R^{d \times C \times F}$ and
+$\boldsymbol{\mathcal{B}} \in \R^{d \times F}$ are shared weight and bias
+pools.  Each node gets a \emph{node-specific} weight matrix through its
+embedding.
+
+% ============================================================================
+\section{Temporal Correlation Kernel}
+\label{sec:temporal}
+
+The temporal correlation $\bC_t \in \R^{D \times D}$ is a kernel mixture:
+\begin{equation}
+  \bC_t = \sum_{m=1}^{M} w_{m,t}\,\mathbf{K}_m,
+  \qquad w_{m,t} = \mathrm{softmax}\bigl(g(\mathbf{h}_t)\bigr)_m,
+  \label{eq:temporal_kernel}
+\end{equation}
+where each $\mathbf{K}_m$ is a squared-exponential (SE) kernel matrix:
+\begin{equation}
+  (K_m)_{s,s'} = \exp\!\left(-\frac{(s - s')^2}{2\,\ell_m^2}\right),
+  \label{eq:se_kernel}
+\end{equation}
+with lengthscales $\{\ell_m\}$ linearly spaced in
+$[\ell_{\min}, \ell_{\max}]$.  An identity kernel may be included as
+$\mathbf{K}_M = \Ident_D$.
+
+% ============================================================================
+\section{DG-LoGraP: Batch Covariance Assembly}
+\label{sec:dglograp}
+
+The full \emph{Dynamic-Graph Low-Rank-plus-Diagonal with Grouped Latent
+Processes} (DG-LoGraP) assembles the batch covariance:
+\begin{equation}
+  \bSigma_t^{\mathrm{bat}}
+  = \sum_{g=1}^{G} \bL_t^{(g,\mathrm{bat})}
+    \bigl(\bC_t^{(g)} \kron \Ident_{R_g}\bigr)
+    \bigl(\bL_t^{(g,\mathrm{bat})}\bigr)^\top
+  + \diag(\mathbf{d}_t^{\mathrm{bat}}),
+  \label{eq:batch_cov}
+\end{equation}
+where the loading matrix is block-diagonal over the horizon:
+\begin{equation}
+  \bL_t^{(g,\mathrm{bat})}
+  = \blkdiag\!\bigl(\bL_{t-D+1}^{(g)}, \dots, \bL_t^{(g)}\bigr)
+  \in \R^{DN \times DR_g}.
+  \label{eq:loading}
+\end{equation}
+
+\paragraph{Efficient inference via Woodbury identity.}
+Setting $\mathbf{E} = \diag(\mathbf{d})$, $\bA = [\bL^{(1,\mathrm{bat})},
+\dots, \bL^{(G,\mathrm{bat})}]$, and $\bC$ as the block-diagonal Kronecker
+matrix:
+\begin{align}
+  (\mathbf{E} + \bA\bC\bA^\top)^{-1}
+  &= \mathbf{E}^{-1} - \mathbf{E}^{-1}\bA\,\mathbf{M}^{-1}\bA^\top\mathbf{E}^{-1},
+  \label{eq:woodbury} \\
+  \mathbf{M} &= \bC^{-1} + \bA^\top\mathbf{E}^{-1}\bA.
+  \label{eq:capacitance}
+\end{align}
+The log-determinant follows from the matrix determinant lemma:
+\begin{equation}
+  \log|\bSigma_t^{\mathrm{bat}}|
+  = \log|\mathbf{M}| + \log|\mathbf{E}| - \log|\bC|.
+  \label{eq:logdet}
+\end{equation}
+
+This reduces computation from $\mathcal{O}((DN)^3)$ to
+$\mathcal{O}(DN \cdot (\sum_g DR_g)^2 + (\sum_g DR_g)^3)$,
+which is tractable when $\sum_g R_g \ll N$.
+
+% ============================================================================
+\section{Dynamic Graph Loader}
+\label{sec:graph_loader}
+
+The \texttt{DynamicGraphLoader} wraps SAGSAM to produce per-group loading
+matrices via a spectral eigenbasis:
+
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\tilde{\bA}_t$ via SAGSAM (Eq.~\ref{eq:sagsam}).
+  \item Symmetrize: $\bW_t = \frac12(\tilde{\bA}_t + \tilde{\bA}_t^\top)$.
+  \item Eigendecompose $\bW_t = \bV\boldsymbol{\Lambda}\bV^\top$; sort
+        eigenvalues descending.
+  \item Partition leading eigenvectors into $G$ groups:
+        $\bU_t^{(g)} = \bV_{:,\,r_{g-1}:r_g}$.
+  \item Apply learnable scaling:
+        $\bL_t^{(g)} = \bU_t^{(g)}\,\bS^{(g)}$, where
+        $\bS^{(g)}$ is a lower-triangular matrix with
+        $\softplus$-activated diagonal.
+\end{enumerate}
+
+% ============================================================================
+\section{Summary of Module Variants}
+\label{sec:summary}
+
+\begin{table*}[t]
+\centering\small
+\caption{Comparison of factor covariance parameterizations.}
+\label{tab:variants}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Variant} & \textbf{Uses Graph?} & \textbf{Learnable $\bP$?}
+  & \textbf{Off-diagonal $\bG_t$?} & \textbf{Time-varying?} \\
+\midrule
+\texttt{CurvatureAwareGraphPrecision} & \checkmark & \checkmark (init spectral)
+  & \checkmark (multi-hop) & via $\tilde{\bA}_t$ \\
+\texttt{..\_LearnP} & \checkmark & \checkmark (free)
+  & \checkmark (free $\bP$) & via $\tilde{\bA}_t$ \\
+\texttt{..\_LearnedRotation} & \checkmark & $\times$ (fixed)
+  & \checkmark (Cayley corr.) & via $\tilde{\bA}_t$ \\
+\texttt{LearnableFactorCovariance} & $\times$ & N/A
+  & \checkmark ($\bU\Phi\bU^\top$) & optional ($f_\varphi(\mathbf{h})$) \\
+\texttt{GraphFactorKernelMixture} & \checkmark & \checkmark (init spectral)
+  & \checkmark (diffusion) & via weights \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+% ============================================================================
+\section{Numerical Stability}
+\label{sec:stability}
+
+All variants enforce positive-definiteness through:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Log-space parameters:} $\alpha, \beta, \gamma, \btau$ are
+        stored as $\log\alpha$ etc., ensuring positivity via exponentiation.
+  \item \textbf{Diagonal jitter:} $\sigma_{\min}^2\,\Ident_R$ is added to
+        $\bG_t$ (or $\bQ_t$) before inversion.
+  \item \textbf{Symmetry enforcement:}
+        $\bG_t \leftarrow \frac12(\bG_t + \bG_t^\top)$ after every
+        construction step.
+  \item \textbf{Cayley orthogonality:} The map $\bV = (\Ident+\bS)^{-1}(\Ident-\bS)$
+        guarantees $\bV^\top\bV = \Ident$ exactly, avoiding Gram--Schmidt
+        instabilities.
+  \item \textbf{Column normalization:} In Variant~2, $\bP$ columns are
+        $\ell_2$-normalized to prevent scale explosion.
+\end{itemize}
+
+% ============================================================================
+
+\begin{thebibliography}{9}
+\bibitem{sagsam2022}
+Z.~Shao, Z.~Zhang, W.~Wei, F.~Wang, Y.~Xu, X.~Cao, and C.~S.~Jensen,
+``Decoupled dynamic spatial-temporal graph neural network for traffic forecasting,''
+\emph{Proc.\ VLDB Endow.}, vol.~15, no.~11, pp.~2733--2746, 2022.
+
+\bibitem{forman2003}
+R.~Forman,
+``Bochner's method for cell complexes and combinatorial Ricci curvature,''
+\emph{Discrete Comput.\ Geom.}, vol.~29, no.~3, pp.~323--374, 2003.
+
+\bibitem{topping2022}
+J.~Topping, F.~Di~Giovanni, B.~P.~Chamberlain, X.~Dong, and M.~M.~Bronstein,
+``Understanding over-squashing and bottlenecks on graphs via curvature,''
+in \emph{Proc.\ ICLR}, 2022.
+\end{thebibliography}
+
+\end{document}
