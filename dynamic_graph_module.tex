@@ -62,9 +62,10 @@ batch covariance
 $\bSigma_t^{\mathrm{bat}} = \bL_t^{\mathrm{bat}}
 (\bC_t \kron \bG_t)\,(\bL_t^{\mathrm{bat}})^\top + \diag(\mathbf{d}_t^{\mathrm{bat}})$,
 enabling jointly correlated forecasting across both temporal and spatial
-dimensions.  Five alternative parameterizations of $\bG_t$ are implemented,
+dimensions.  Six alternative parameterizations of $\bG_t$ are implemented,
 ranging from graph-Laplacian spectral projections to fully learnable
-low-rank covariances.
+low-rank covariances, including a diffusion-with-source construction with
+optional state-aware Laplacian correction.
 \end{abstract}
 
 % ============================================================================
@@ -172,6 +173,9 @@ Self-loop weights inflate $d_i$, shifting all $\kappa_{ij}$ positive and
 masking genuine bridge/bottleneck edges.  Removing them before curvature
 computation restores negative $\kappa$ on true bottlenecks.
 
+
+
+
 % ============================================================================
 \section{Curvature-Aware Edge Reweighting}
 \label{sec:reweighting}
@@ -221,7 +225,7 @@ where $\blam$ is a learnable reweighting strength.  Project to latent space:
 \section{Factor Covariance Parameterizations}
 \label{sec:factor_cov}
 
-Five alternative modules produce $\bG_t \in \R^{R\times R}$, $\bG_t \succ 0$.
+Six alternative modules produce $\bG_t \in \R^{R\times R}$, $\bG_t \succ 0$.
 All are drop-in replaceable.
 
 % ---------- 5.1 -----------------------------------------------------------
@@ -320,7 +324,91 @@ where $f_\varphi : \R^H \to \R^{R_c}$ is zero-initialized so that
 $\bG_t \approx \bG_{\mathrm{static}}$ at the start of training.
 
 % ---------- 5.5 -----------------------------------------------------------
-\subsection{Variant 5: \texttt{GraphFactorKernelMixture}}
+\subsection{Variant 5: \texttt{DiffusionWithSourceCovariance}}
+\label{sec:diffusion_source}
+
+This module models latent spatial covariance by diffusing initially
+independent node errors on the graph and adding an irreducible source floor.
+From the heat equation with source,
+\begin{equation}
+  \frac{d\mathbf{e}}{d\tau} = -\alpha \, \bL_{\mathrm{eff}}\, \mathbf{e} + \mathbf{s},
+  \label{eq:heat_source}
+\end{equation}
+the finite-time diffusion kernel is
+\begin{equation}
+  \mathbf{K}_t = \exp\!\left(-\alpha\tau\,\bL_{\mathrm{eff},t}\right) \in \R^{N\times N}.
+  \label{eq:diff_source_kernel}
+\end{equation}
+The full node-space covariance is
+\begin{equation}
+  \bG^{\mathrm{full}}_t = \mathbf{K}_t\mathbf{K}_t^\top + \mathbf{S}_t,
+  \label{eq:diff_source_full_cov}
+\end{equation}
+and the rank-space covariance used by the forecasting loss is
+\begin{equation}
+  \bG_t = \bar{\bP}^\top \bG^{\mathrm{full}}_t\,\bar{\bP}
+  + \sigma_{\min}\Ident_R,
+  \label{eq:diff_source_projected}
+\end{equation}
+where $\bar{\bP}$ is an orthonormalized projection
+($\bar{\bP}=\mathrm{qr}(\bP_{\mathrm{raw}})$ in learnable mode).
+
+\paragraph{Source term parameterizations.}
+The source floor can be parameterized as:
+\begin{align}
+  \mathbf{S}_t &= \diag\!\left(\softplus(\boldsymbol{\psi})\right),
+  &&\text{(per-node)}
+  \label{eq:source_pernode} \\
+  \mathbf{S}_t &= \softplus(\psi)\,\Ident_N,
+  &&\text{(scalar)}
+  \label{eq:source_scalar}
+\end{align}
+or as a per-rank diagonal term added after projection:
+\begin{equation}
+  \bG_t \leftarrow \bG_t + \diag\!\left(\softplus(\boldsymbol{\psi}_R)\right).
+  \label{eq:source_perrank}
+\end{equation}
+
+\paragraph{State-aware diffusion (Revision 1).}
+When hidden features are provided, the effective Laplacian is
+\begin{equation}
+  \bL_{\mathrm{eff},t} = \bL_{\mathrm{graph}} + \gamma\,\bL_h(t),
+  \qquad \gamma = \exp(\log\gamma) > 0,
+  \label{eq:leff}
+\end{equation}
+where $\bL_h(t)$ is built from an EMA node-representation buffer.
+Let pooled node features at step $u$ be
+\begin{equation}
+  \bar{\mathbf{h}}_i^{(u)} = \frac{1}{BD}\sum_{b=1}^{B}\sum_{s=1}^{D}
+  \mathbf{h}_{b,i,s}^{(u)},
+  \label{eq:pooled_hidden}
+\end{equation}
+and EMA state
+\begin{equation}
+  \mathbf{r}_i^{(u)} = \rho\,\mathbf{r}_i^{(u-1)} + (1-\rho)\,\bar{\mathbf{h}}_i^{(u)}.
+  \label{eq:ema_hidden}
+\end{equation}
+Then hidden-similarity weights and Laplacian are
+\begin{align}
+  (W_h)_{ij} &= \exp\!\left(-\frac{\|\mathbf{r}_i-\mathbf{r}_j\|_2^2}{2\sigma_h^2}\right)
+  \cdot \mathbbm{1}[i\neq j],
+  \label{eq:hidden_rbf} \\
+  \bL_h &= \Ident_N - \bD_h^{-1/2}\bW_h\bD_h^{-1/2},
+  \label{eq:hidden_laplacian}
+\end{align}
+with learnable $\sigma_h = \exp(\log\sigma_h)$.
+
+This yields the batch covariance replacement
+\begin{equation}
+  \bSigma_t^{\mathrm{bat}} = \bL_t^{\mathrm{bat}}(\bC_t\kron\bG_t)(\bL_t^{\mathrm{bat}})^\top
+  + \diag(\mathbf{d}_t^{\mathrm{bat}}),
+  \label{eq:batch_cov_diff_source}
+\end{equation}
+which matches the implementation of
+\texttt{BatchMGDDiffusion\_Kernel}.
+
+% ---------- 5.6 -----------------------------------------------------------
+\subsection{Variant 6: \texttt{GraphFactorKernelMixture}}
 \label{sec:kernel_mixture}
 
 Mirrors the temporal kernel-mixture idea in the spatial (factor) domain.
@@ -479,6 +567,8 @@ matrices via a spectral eigenbasis:
   & \checkmark (Cayley corr.) & via $\tilde{\bA}_t$ \\
 \texttt{LearnableFactorCovariance} & $\times$ & N/A
   & \checkmark ($\bU\Phi\bU^\top$) & optional ($f_\varphi(\mathbf{h})$) \\
+\texttt{DiffusionWithSourceCovariance} & \checkmark & optional (free)
+  & \checkmark (diffusion + source) & optional (EMA hidden graph) \\
 \texttt{GraphFactorKernelMixture} & \checkmark & \checkmark (init spectral)
   & \checkmark (diffusion) & via weights \\
 \bottomrule
@@ -503,6 +593,10 @@ All variants enforce positive-definiteness through:
         instabilities.
   \item \textbf{Column normalization:} In Variant~2, $\bP$ columns are
         $\ell_2$-normalized to prevent scale explosion.
+    \item \textbf{Stable diffusion exponentials:} In Variant~5, matrix
+      exponentials use $\exp(-\alpha\tau\bL_{\mathrm{eff}})$ with
+      symmetric $\bL_{\mathrm{eff}}$ and explicit jitter, avoiding
+      unstable backpropagation through near-degenerate eigengaps.
 \end{itemize}
 
 % ============================================================================
