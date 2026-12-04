@@ -5,7 +5,7 @@
 *Workshop TS-LIMITS @ NeurIPS 2026 — Generalization for Time Series in Tight Settings: Latency, Inference, Memory, prIvacy and susTainability*
 
 [Paper (OpenReview)](https://openreview.net/pdf?id=yw7MDJCbOW) ·
-[OpenReview page](https://openreview.net/forum?id=yw7MDJCbOW)
+[OpenReview page](https://openreview.net/forum?id=yw7MDJCbOW) .
 [Website](https://sites.google.com/view/teger-neurips/full-page-embed)
 
 ## Abstract
