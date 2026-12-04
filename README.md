@@ -8,6 +8,9 @@
 [OpenReview page](https://openreview.net/forum?id=yw7MDJCbOW) .
 [Website](https://sites.google.com/view/teger-neurips/full-page-embed)
 
+<img width="2720" height="1530" alt="Gemini_Generated_Image_ymql8eymql8eymql" src="https://github.com/user-attachments/assets/6376510d-5c5b-41eb-bb3f-ff3dda3296cf" />
+
+
 ## Abstract
 
 Traffic forecast errors are correlated across both sensors and time, and
